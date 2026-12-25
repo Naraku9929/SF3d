@@ -1,0 +1,140 @@
+# How the 3D view is made
+
+The idea in one line: **the game keeps running as it always did, its memory says what is where, and a set of rules turns each flat
+tile picture into something that stands up.** This text follows the data from the console to the screen. File names refer to `live3d/`.
+
+## 1. Run the game and read its memory
+
+`md_core.py` hosts the Genesis Plus GX core through its libretro interface with nothing but `ctypes`. After every frame it hands over the
+64 KB of work RAM, the video memory and the picture. Nothing is ever written back.
+
+`sf1state.py` finds things by the labels of SF1DISASM, parsed from `sf1const.asm`, and each rule cites the routine it was taken from. Three
+rules kept this honest:
+
+* **Never look at the picture to find out what is going on.** The picture is only used to test the result.
+* **Prove positions first.** `prove_positions.py`, `prove_town.py` and `prove_overworld.py` play at random, predict from memory
+  alone where each character must be on the console's screen, and compare the pixels. Only when that held was anything made to look nice.
+* **Read after the frame**, so that memory and picture belong to the same moment.
+
+Characters are read from the sprite entries, not just from their square. The game moves the sprite first and updates the square later, and in
+cutscenes the two drift apart.
+
+## 2. Unpack the maps
+
+A map is a grid of 16-bit words. The low ten bits choose a *block*, a 24 x 24 pixel picture made of 3 x 3 tiles. The upper bits mean:
+
+| Bits | Meaning |
+|---|---|
+| `0x8000` | nobody can walk here |
+| `0x7000` | belongs to roof number n, which lifts when Max is under it |
+| `0x0C00` | a door |
+
+A second grid holds the roof picture, the door picture and the event of each square. The map one is on comes from memory. `atlas.py` unpacks
+neighbouring maps from the ROM by the game's own routines, run in a separate small 68000 (`unpack.py`, with the Unicorn emulator), and `overland.py` and `joined.py` lay maps side by side:
+
+* the seven overworld maps become one land,
+* a town and its castle become one place. The game's table of exits says which squares coincide.
+
+`storeys.py` does the same for rooms. The console kept upper floors and cellars on empty squares of the same map. A staircase stands on the same
+square on both floors, so the table of teleports is enough to hang every room above, below or behind the place it is entered from.
+
+## 3. Decide what each square is
+
+`Place.__init__` in `townview.py` gives every square a kind: ground, water, tree, wall, low (furniture), rock, void or fence. It uses
+
+* the *blocked* and *roof* bits,
+* the share of each colour number in the block's picture. The palettes are arranged alike, so water is colour 11 or 12 on nearly every map
+  and unseen squares are colour 0 or 14,
+* the neighbours: a wall top is a grey, blocked square whose lower neighbour is the front of a wall,
+* short lists of block numbers per map for what no rule gets right.
+
+The first maps were done with lists, the later ones by general rules with a list of exceptions. Those exceptions are the dictionaries at the
+top of `townview.py` (`COUNTERS`, `LIFTS`, `POSTS`, `HILL`, `CAPS` and so on). When something looks wrong, that is the place to look first.
+
+## 4. Stand the picture up
+
+This is the heart of it. The game's artists drew every wall as seen from above and in front: **first its top, and on the squares below that its
+front.** So the texture for the front is already there. It is only lying down.
+
+```
+ the map, flat                    in 3D, seen from the side
+
+ [ top   ]  row 5                        ____ top (row 5), lifted to wall height
+ [ front ]  row 6      becomes           |
+ [ front ]  row 7                        |    front (rows 6-7), hung upright
+ [ floor ]  row 8                    ____|    floor, everywhere
+```
+
+`set_state` finds for every top how many rows of front hang below it. `_walls` then builds, for each top square,
+
+1. the top at wall height, moved forward to stand over the foot of its front,
+2. the front, upright, with the rows of the map drawn over it as one picture,
+3. the other three sides wherever a neighbour leaves them open. The game never drew these, so `_dress` picks the building's own most usual piece of
+   wall and its corner stones.
+
+Then there is
+
+* **Floor** under everything. Where a wall was drawn on it, the most usual floor picture of that room is laid.
+  For this the texture has three parts: the map as drawn, the same map with everything standing removed, and a column of spare wall pictures.
+* **Roofs** (`_roof`). Squares with the same roof number form one roof. Its height rises with the distance from its edge.
+  The painted shadow is replaced with roof tiles because the lighting makes its own.
+* **Doors** are drawn one square high, get their full height, and the wall above them gives way.
+* **Stairs** (`stairs.py`) are a flat picture on one square. Up becomes steps through the wall to a landing, down a shaft with steps.
+* **Furniture** (`_boxes`): the drawing of a table or chest has a top and a front as well, so it becomes a box with both.
+* **Round things** (`rounds.py`): tables, barrels, jars and wells are a profile turned about an axis, with the game's picture wrapped round.
+* **Trees** are cut out of their square and always face the camera. So are characters, whose pose depends on where one looks from:
+  the game has three views of each and the fourth is mirrored.
+* **Rock** (`_nodes`): the height grows with the distance from the edge of the rock.
+* **Single buildings** the rules cannot do are modelled by hand from their drawing: the circus tent (`bigtop.py`), bell tower
+  (`belfry.py`), statue cave (`shrine.py`) and log cabin's surroundings (`outlands.py`).
+
+Every mesh is a plain list of triangles with position, normal and place in the texture. All pictures come from the running game, which is why
+fades, flashes and palette changes show in 3D too.
+
+The overworld (`landview.py`) works with heights instead. Forest, hills and mountains rise from the edge of their patch, on a grid of
+quarter squares, built in tiles of 32 x 32 squares around the player.
+
+## 5. Beyond the edge of the map
+
+The console never showed what lies past a map's edge or behind its rooms, but a free camera does. The rules, in order: black squares
+nobody can reach are filled with the land beside them (`_blanks`), the last row goes on outward without its ragged tufts (`_bare_edge`),
+separate rooms are taken off the map, and caves and halls simply end in the dark.
+
+## 6. Water, light and things in the way
+
+* `water.py` is a wave equation on a small grid. The pixels of the map that are water form its shore, and characters stir it.
+* One sun with a shadow map, and point lights at hearths and torches (`round_places.py`).
+* A character behind something is drawn once more, see-through, on top. Another mode cuts a hole round them instead.
+
+## 7. Fights
+
+A fight close-up is no map but two layers and some sprites. `fightlayers.py` takes them apart in memory again: backdrop, enemy, ally, weapon, spells,
+windows. `fightscene.py` stands the backdrop up behind a floor. Where each wall meets the ground was marked by hand (`make_stages.py`), and the floor
+is one of the game's own tiles in the colours of the painted ground. The camera is fixed, as the painter meant it.
+
+## 8. Cutscenes
+
+The camera must stand still in a cutscene, so the app has to know that one is running. There is no flag for that in the game's memory, but
+there is something just as certain: **the program's stack.** Every cutscene is called from one of eight places in the ROM. While
+one runs, the address to return to lies on the 68000's stack (`Core.stack` in `md_core.py`, `CUTSCENES` in `app.py`).
+
+`Scene.stage` then holds the camera. If the game takes its own view elsewhere, it waits until that view has come to rest and cuts there.
+
+## 9. Keep it running at 60 frames a second
+
+Rebuilding a town takes longer than a frame. `workshop.py` runs helper processes that work out what a town looks like with *this* door
+open or *that* roof lifted before it happens, and the main program only swaps the parts. Loading between joined maps is run as fast as the PC can behind the 3D view.
+
+## 10. Checking
+
+* Position checks, as above, over tens of thousands of frames.
+* `check_app.py` runs the real app without a window and checks that every character stands on their square.
+* For the look there is only looking. Every map was rendered from four sides at a grid of spots, several hundred pictures in all, laid out as contact sheets
+  and gone through. Most faults were rules that held on one map and failed on another, so all maps were done again after each change to a shared rule.
+
+## Adding or fixing a map
+
+1. Render it from four sides and note what lies flat that should stand, or stands that should lie flat.
+2. Print the block numbers there: `Atlas(rom).town(n).a & 0x3FF`.
+3. Is it one of the lists at the top of `townview.py`? Add the block or the area.
+4. If the same fault shows on several maps, change the rule in `set_state` instead, and look at all the maps again.

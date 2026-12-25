@@ -1,0 +1,23 @@
+# the game and anything made from it stays on your own computer
+*.68K
+*.68k
+*.bin
+*.md.rom
+*.gen
+*.smd
+*.zip
+*.srm
+*.state
+*.npz
+*.png
+*.webp
+*.jpg
+/disasm/
+live3d/core/
+live3d/saves/
+live3d/evidence/
+live3d/settings.json
+
+__pycache__/
+*.pyc
+.venv/
