@@ -120,6 +120,16 @@ separate rooms are taken off the map, and so are pieces the game only stores the
 one: the game copies it into the town, and only that copy is shown. People the story has no use for are parked on closed squares at the edge of the map
 and are left out (`parked` in `townscene.py`). Caves and halls simply end in the dark.
 
+Towns are different: from the street one should see the mountains, woods and sea that lie round their icon on the overworld. `vista.py` reads the
+squares of the overworld round that icon, enlarges each nine times and builds them as low, coarse ground from two squares beyond the town's edge. The
+town's own edge decides what stands right beside it, the overworld takes over within about nine squares, and the grass takes the town's own green.
+
+### Things built by hand
+
+Some places have a shape no rule finds. Each has a module of its own: `lids.py` (roofs for houses the game shows open), `keep.py` (a castle one only ever
+sees from inside, with walls, gate and towers outside), `chasm.py` (a bridge over the sea, built from its drawing column by column) and `figures.py`
+(statues and torches drawn across several squares, cut out and stood up as one piece).
+
 ## 6. Water, light and things in the way
 
 * `water.py` is a wave equation on a small grid. The pixels of the map that are water form its shore, and characters stir it.
@@ -149,6 +159,8 @@ open or *that* roof lifted before it happens, and the main program only swaps th
 
 * Position checks, as above, over tens of thousands of frames.
 * `check_app.py` runs the real app without a window and checks that every character stands on their square.
+* Doorways: every opening in every wall is listed with what lies behind it. One that leads nowhere is a wall drawn too low, not a door (`SHUT` in `townview.py`).
+* Stairs: the game's own table of teleports says which stairs belong together; one must go up and the other down, and each pair is walked both ways in the game.
 * For the look there is only looking. Every map was rendered from four sides at a grid of spots, several hundred pictures in all, laid out as contact sheets
   and gone through. Most faults were rules that held on one map and failed on another, so all maps were done again after each change to a shared rule.
 

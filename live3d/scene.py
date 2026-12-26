@@ -7,7 +7,7 @@ from sf1state import FACING_VEC, L, draw_words, paint_sprites, sprite_list, spri
 from world import FLOOR, WATER, World, W, H, SQ
 
 COMMON = """
-uniform mat4 view_proj, sun_proj; uniform vec3 sun, eye, fog; uniform float fade, lit, time;
+uniform mat4 view_proj, sun_proj; uniform vec3 sun, eye, fog; uniform vec2 haze; uniform float fade, lit, time;
 """
 SHADE = """
 uniform sampler2DShadow shadow;
@@ -16,7 +16,7 @@ float sunlight(vec4 sp, float slope){
   float s=0.0; for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s+=texture(shadow, vec3(q.xy+vec2(i,j)*1.2/2048.0, q.z-0.0012-0.003*slope));
   return s/9.0;
 }
-vec3 finish(vec3 c, vec3 p){ float d=length(p-eye); return mix(c, fog, smoothstep(16.0,46.0,d))*fade; }
+vec3 finish(vec3 c, vec3 p){ float d=length(p-eye); return mix(c, fog, smoothstep(haze.x,haze.y,d))*fade; }
 """
 VS = COMMON + """
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nrm; layout(location=2) in vec2 uv;
@@ -73,6 +73,7 @@ FS_FLAT = "in vec2 T; out vec4 o; uniform sampler2D art; void main(){ o=texture(
 FS_SKY = """in vec2 T; out vec4 o; uniform vec3 fog; uniform float fade, tilt, inner; void main(){ float t=clamp(T.y*0.9+tilt,0.0,1.0); o=vec4(mix(fog,vec3(0.24,0.36,0.62)*(1.0-inner),t)*fade,1); }"""
 
 FOG = (0.60, 0.68, 0.76)
+HAZE = (16.0, 46.0)                                       # where the haze begins, and where nothing shows through it
 
 
 def unit(v):
@@ -196,7 +197,7 @@ class Scene:
         self.follow, self.f_yaw, self.orbit = None, 0.0, 0.0
         self.still = None                                 # where the camera stands during a cutscene
         self.f_pitch, self.f_dist = 21.0, 4.3
-        self.t, self.fixed, self.fog = 0.0, 0, FOG
+        self.t, self.fixed, self.fog, self.haze = 0.0, 0, FOG, HAZE
 
     # -- per emulated frame ----------------------------------------------------
     def update(self, bt):
@@ -433,7 +434,7 @@ class Scene:
             eye[1] = max(eye[1], self.ground(x, z) + self.base[1] + 1.2) if z < 7.75 or getattr(self.world, "hills", None) else eye[1]
         self.eye, self.ahead, self.right = eye, unit(np.subtract(at, eye)), np.array([np.cos(a), 0, np.sin(a)])
         self.cam_yaw = yaw
-        self.vp = perspective(fov, aspect, max(0.1, dist * 0.01), max(120, dist * 2.5)) @ look(eye, at)
+        self.vp = perspective(fov, aspect, max(0.1, dist * 0.01), max(120, dist * 2.5, self.haze[1] * 1.3)) @ look(eye, at)
 
     def rest(self):
         """What the overview camera looks at: whoever stands or walks at the cursor, himself and not his square. The square
@@ -530,7 +531,7 @@ class Scene:
         E(0x0B71)
         for p in (self.p_sprite, self.p_ghost):
             p.use(cam_up=tuple(np.cross(self.right, self.ahead)))
-        common = dict(view_proj=self.vp, sun_proj=self.sun_proj, sun=self.sun, eye=self.eye, fog=self.fog, fade=self.fade,
+        common = dict(view_proj=self.vp, sun_proj=self.sun_proj, sun=self.sun, eye=self.eye, fog=self.fog, haze=self.haze, fade=self.fade,
                       lit=1.0 if self.light else 0.0, time=self.t, art=0, shadow=1)
         self.shadow.bind(1)
         self.scenery(common)

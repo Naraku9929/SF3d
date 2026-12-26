@@ -188,7 +188,7 @@ def cut_out(art):
 
 EDGE = 600         # how far the open sea goes on past the land, in squares
 FS_RIPPLE_WIDE, FS_WORLD_WIDE, FS_SPRITE_WIDE = (
-    s.replace("smoothstep(16.0,46.0,d)", "smoothstep(28.0,75.0,d*clear_)*0.85").replace("smoothstep(28.0,75.0,d)*0.85", "smoothstep(28.0,75.0,d*clear_)*0.85")
+    s.replace("smoothstep(haze.x,haze.y,d)*0.85", "smoothstep(haze.x,haze.y,d)").replace("smoothstep(haze.x,haze.y,d)", "smoothstep(28.0,75.0,d*clear_)*0.85")
     .replace("uniform mat4 view_proj", "uniform float clear_; uniform mat4 view_proj", 1) for s in (FS_RIPPLE, FS_TOWN, FS_SPRITE))
 FS_RIPPLE_WIDE = FS_RIPPLE_WIDE.replace("(1.0-smoothstep(0.9,1.0,max(q.x,q.y)))", "(1.0-smoothstep(0.55,1.0,max(q.x,q.y)))*clear_")
 assert all(s.count("clear_") >= 2 for s in (FS_RIPPLE_WIDE, FS_WORLD_WIDE, FS_SPRITE_WIDE))

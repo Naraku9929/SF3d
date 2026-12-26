@@ -38,14 +38,15 @@ ROOMS = {
          ((41, 31, 49, 40), 3, (38, 46), (43, 34), UP)],
     34: [((0, 0, 26, 45), 0, (42, 3), (12, 40), DOWN), ((28, 39, 48, 64), 0, (42, 21), (42, 53), UP), ((48, 42, 55, 50), 0, (49, 15), (49, 47), UP),
          ((14, 48, 20, 56), 3, (52, 45), (18, 51), UP), ((4, 48, 10, 56), 4, (15, 53), (5, 53), UP)],
+    41: [((3, 39, 10, 48), 0, (14, 10), (8, 45), DOWN)],
     36: [((34, 0, 46, 15), 0, (15, 16), (39, 13), DOOR), ((37, 20, 46, 35), 0, (15, 37), (41, 33), DOOR), ((36, 45, 49, 62), 0, (9, 53), (42, 60), DOOR)],
 }
 ROOMS[3] = ROOMS[2]
 # what else is drawn beside the real place (left, top, right, bottom), and the block to lay there instead: forest, where that is what surrounds it
-ASIDE = {29: [(70, 31, 74, 36), (75, 37, 81, 40), (85, 23, 89, 28)], 31: [(0, 0, 10, 54), (16, 0, 18, 2), (56, 6, 60, 10)],
-         7: [(42, 0, 78, 44)], 8: [(24, 0, 37, 51)], 13: [(35, 0, 68, 35), (0, 35, 68, 59)], 14: [(51, 0, 65, 45)], 33: [(0, 36, 38, 38), (0, 38, 57, 56)], 36: [(33, 0, 52, 65)]}
+ASIDE = {17: [(14, 0, 16, 3)], 29: [(70, 31, 74, 36), (75, 37, 81, 40), (85, 23, 89, 28)], 31: [(0, 0, 10, 54), (16, 0, 18, 2), (56, 6, 60, 10)],
+         7: [(42, 0, 78, 44)], 8: [(24, 0, 37, 51)], 13: [(35, 0, 68, 35), (0, 35, 68, 59)], 14: [(51, 0, 65, 45)], 41: [(0, 37, 29, 49)], 33: [(0, 36, 38, 38), (0, 38, 57, 56)], 36: [(33, 0, 52, 65)], 39: [(0, 32, 15, 40)], 43: [(0, 32, 16, 40)]}
 FIELDS = {41: [(0, 37, 29, 49)]}    # the same, but only where the map is a battlefield
-FILL = {28: 0x8034, 29: 0x8004, 31: 0x8004, 8: 0x8036, 13: 0x8036, 14: 0x8036, 41: 0x0006}
+FILL = {17: 5, 39: 0x82D2, 43: 0x8364, 28: 0x8034, 29: 0x8004, 31: 0x8004, 8: 0x8036, 13: 0x8036, 14: 0x8036, 41: 0x0006}
 WALLS = {(0, 4): 0.75, (14, 4): 0.75}                   # rooms with walls of another height: the open tops of the towers
 TOPS = {0: 4, 7: hillside.HOUSE, 14: 4}                                    # a tower's top, which can be seen from outside; the rooms below it are inside the tower
 SPIRES = {8: ((2, 3, 4), 0x1000)}                        # towers whose floors are all seen from outside, unless Max is under this roof, which they stand on
@@ -53,10 +54,12 @@ SPIRES = {8: ((2, 3, 4), 0x1000)}                        # towers whose floors a
 CROWNS = {(0, 4): ((54, 36, 58, 40), (52.7, 35.5, 59.3, 41.3), (53, 36.33, 59, 41)), (14, 4): ((56, 35, 60, 38), (54.7, 34.0, 61.3, 39.3), (55, 34.33, 61, 39))}
 RAISED = {(13, 8): 2.6, (7, 2): hillside.ABOVE}                                 # higher than one plain floor up: the terraces above the roof of the school (terraces.py)
 OUTSIDE = ((13, 8), (7, 2))                                    # up there the rooms below are under the roof
-BURIED = {4: (1, 2), 28: (1,), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
+BURIED = {4: (1, 2), 41: (1,), 28: (1,), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
 # corners of a map left black, and the block to lay there instead
-PATCH = {28: [(0, 5, 3, 6, 0x34)],                       # grass from the road of the village to the first ledge (see quarry.py)
-         36: [(22, 47, 33, 49, 0x8315), (19, 49, 33, 55, 0x8315), (19, 55, 33, 65, 0x8002)]}
+PATCH = {14: [(38, 39, 51, 45, 0x8036)],                    # a lake with straight sides where the map has nothing
+         37: [(0, 20, 4, 21, 0x8294)],                      # the fringe of a wall top, on a row of its own
+         28: [(0, 5, 3, 6, 0x34)],                       # grass from the road of the village to the first ledge (see quarry.py)
+         36: [(22, 47, 33, 49, 0x0315), (19, 49, 33, 55, 0x0315), (19, 55, 33, 65, 0x0002)]}
 DARK = (11, 15, 16, 17, 26, 27, 34, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
 INSIDE = {0: (1, 2, 3, 4, 5), 7: (1, 2, 3, 4, 5, 6, 7, 8, 9), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
 

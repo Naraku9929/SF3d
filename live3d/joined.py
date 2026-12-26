@@ -54,8 +54,10 @@ def crossing(number, at, new):
 def outdoors(t):
     """The map with its separate rooms replaced by the ground that surrounds it."""
     import bigtop
+    import figures
     import storeys
     a, b = t.a.copy(), t.b.copy()
+    figures.clear(t.number, a, b)
     if t.number not in ISLANDS:
         for x0, y0, x1, y1 in [*storeys.ASIDE.get(t.number, ()), *(q[0] for q in storeys.ROOMS.get(t.number, ())), *(storeys.FIELDS.get(t.number, ()) if t.open else ())]:
             a[y0:y1, x0:x1], b[y0:y1, x0:x1] = storeys.FILL.get(t.number, t.a[max(0, y0 - 1), x0] if t.number in storeys.FIELDS else t.a[y0, x0] | 0x8000), 0

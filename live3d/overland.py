@@ -59,6 +59,8 @@ class Overland:
         self.sway = [self._noise(rng) for _ in range(2)]
         self.kind = self.fill.copy()
         for k in AT:
+            self._run_on(k)
+        for k in AT:
             self._lay(k)
 
     def invent(self, atlas):
@@ -88,6 +90,12 @@ class Overland:
             slate = np.isin(pic, (12, 13)).reshape(t.shape[0], SQ, t.shape[1], SQ).mean((1, 3)) > 0.5
             slate[1:-1, 1:-1] = False
             out[slate & np.isin(out, (PLAIN, SAND, FOREST, HILL))] = MOUNTAIN
+            ink = lambda *c: np.isin(pic, c).reshape(t.shape[0], SQ, t.shape[1], SQ).mean((1, 3))
+            rim = np.ones(t.shape, bool)
+            rim[1:-1, 1:-1] = False
+            meadow = rim & np.isin(out, (PLAIN, 0, 3))    # trees or rocks drawn on it
+            out[meadow & (ink(14) > .2) & (ink(7) > .2) & (ink(5) < .3)] = FOREST
+            out[meadow & (ink(3, 4) > .45)] = HILL
         return out
 
     def _plain(self, k, c):
@@ -142,6 +150,18 @@ class Overland:
             row = g[i] * (1 - f)[:, None] + g[j] * f[:, None]
             out += size * (row[:, i] * (1 - f) + row[:, j] * f)
         return out.astype(int)
+
+    def _run_on(self, k):
+        """Woods and hills drawn along a map's edge go on over invented meadow for a few squares."""
+        t, (x, y) = self.kinds[k], AT[k]
+        h, w = t.shape
+        for j, i, dy, dx in [(0, i, -1, 0) for i in range(w)] + [(h - 1, i, 1, 0) for i in range(w)] + [(j, 0, 0, -1) for j in range(h)] + [(j, w - 1, 0, 1) for j in range(h)]:
+            if t[j, i] in (FOREST, HILL):
+                for n in range(1, 4 + (i + j) // 2 % 2 + (i + j) // 5 % 2):
+                    v, u = y - Y0 + j + dy * n, x - X0 + i + dx * n
+                    if not (0 <= v < self.H and 0 <= u < self.W) or self.fill[v, u] not in (PLAIN, BUSHES):
+                        break
+                    self.kind[v, u] = t[j, i]
 
     def _lay(self, k):
         x, y = AT[k][0] - X0, AT[k][1] - Y0

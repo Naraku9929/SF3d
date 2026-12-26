@@ -131,8 +131,14 @@ class Builder:
 
     def outlands(self, name, number):
         """The land round a small map."""
-        from outlands import build
-        return build(self.atlas, number)
+        import vista
+        from outlands import HOME, build
+        if number in HOME:
+            return build(self.atlas, number)
+        if self.land is None:
+            from overland import Overland
+            self.land = Overland(self.atlas)
+        return vista.build(self.atlas, number, self.land)
 
     def tile(self, i, j, news):
         """One tile of the overworld. news: maps the game has loaded since the last job."""

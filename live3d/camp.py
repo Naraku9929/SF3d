@@ -6,6 +6,7 @@ door lead, and has a curved roof. Where they stand and what covers them is taken
 All places are in squares of the map."""
 import numpy as np
 
+import lids
 from changer import Kit, pic
 
 FLOOR = .8                                                # how high the floor of a wagon lies
@@ -32,7 +33,7 @@ def inside(number, x, y):
     for i, (l, t, r, b, *_) in enumerate(TENTS.get(number, ())):
         if l <= x < r and t <= y < b:
             return i + 1
-    return 0
+    return lids.inside(number, x, y)
 
 
 def mark(number, *masks):

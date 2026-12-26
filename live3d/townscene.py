@@ -3,16 +3,20 @@ import numpy as np
 import gl
 from scene import COMMON, FOG, FS_SPRITE, FS_WORLD, SHADE, VS, VS_SPRITE, Scene, look, ortho, unit
 from sf1state import L, draw_words, paint_sprites, sprite_list, sprite_pixels, unpack_tiles, window_layer
+import camp
 import joined
+import keep
 import storeys
+import vista
 from atlas import Atlas
 from townview import ALONE, PAD, WATER, Place
 from water import Ripples
 from workshop import LOOK
 
 CELL = 4  # water cells per map square
+HAZE = (28.0, 75.0)
 OUTLANDS = 1000  # added to a map's number: the land round it
-far = lambda src: src.replace("smoothstep(16.0,46.0,d)", "smoothstep(28.0,75.0,d)*0.85")  # towns are wider than the battlefield
+far = lambda src: src.replace("smoothstep(haze.x,haze.y,d)", "smoothstep(haze.x,haze.y,d)*0.85")  # towns are wider than the battlefield
 FS_TOWN = FS_WORLD.replace("uniform float water_on;", "uniform float water_on, sea_x, cut, floor_y; uniform vec3 hero;").replace(
     "smoothstep(0.4,-2.4,P.y)", "smoothstep(0.2,-1.6,P.y-(P.x>sea_x?floor_y:0.0))").replace(
     "if(water_on>0.5 && P.y<-0.95){ float w=smoothstep(-0.95,-1.3,P.y);",
@@ -128,8 +132,9 @@ class Part:
 
     def cut_mesh(self, billboard, right):
         n = len(self.place.cut_ids)
-        cuts = [(spot, i) for spot, i in self.cuts if not TownScene._gone(self, *(np.array(spot) + self.at + (0, 0.3, -0.2)))] if self.lids else self.cuts
-        return [v for spot, i in cuts for v in billboard(np.array(spot) + self.at, right, 1, 1, ((i + 0.01) / n, 0.01, (i + 0.99) / n, 0.99))]
+        cuts = [(spot, i, *more) for spot, i, *more in self.cuts if not TownScene._gone(self, *(np.array(spot) + self.at + (0, 0.3, -0.2)))] if self.lids else self.cuts
+        side = np.array(right, float)
+        return [v for spot, i, dx, dy in ((*c, 0, 0)[:4] for c in cuts) for v in billboard(np.array(spot) + self.at + side * dx + (0, dy, 0), right, 1, 1, ((i + 0.01) / n, 0.01, (i + 0.99) / n, 0.99))]
 
     def footprint(self):
         """Which spots of the map this room covers, 8 to a square, and how high its floor is there. For rooms only."""
@@ -255,9 +260,12 @@ class TownScene(Scene):
     def _map(self, town, tiles, pal):
         k, room = town.number, self.region
         new = (k, room) != (self.last, self.was_region)
-        self.states[k] = town
+        self.states[k], self.now_people = town, town.people
         self.wanted.clear()                               # what was wanted for the frame before
         land = [self._outlands(k)] if k in ALONE else []
+        view = self._outlands(k) if k in vista.OF and not room else None
+        if k in vista.OF and not room:
+            land.append(view)
         part = self._part(town, tiles, pal, k, room)
         now, rooms = [part], [room]
         if room is not None:
@@ -273,6 +281,7 @@ class TownScene(Scene):
         now += land
         if any(p is None for p in now):
             return False
+        self.haze = vista.HAZE if view is not None else HAZE
         self.part, self.now, self.was_out, self.was_region = part, now, self.out, room
         self.name = part.name
         self.origins = {r: (q.at, q.place) for r, q in zip(rooms, now)}
@@ -298,6 +307,8 @@ class TownScene(Scene):
         shown = [q for q in self.now if q.name[0] == k and q.name[1]]
         way = storeys.path(k, room) if room else []
         for q in self.now:
+            if q.name[0] >= OUTLANDS and q.name[2] not in ALONE:
+                continue
             over = [p for p in shown if p is not q and (q.name[1] == 0 or q.name[0] != k or p.name[1] in way and q.name[1] in way and way.index(p.name[1]) > way.index(q.name[1]))]
             q.lids = 0.0
             if not over:
@@ -487,7 +498,7 @@ class TownScene(Scene):
         room = self.region if room == -1 else room
         name = (k, room, current if room == 0 and joined.group(k) else k)
         t = self._drawn(town, room)
-        roof = town.roof if k == current and room == self.region else storeys.lifted(k, self.region, town.a) if k == current and room == 0 and self.region else 0
+        roof = town.roof if k == current and room == self.region else storeys.lifted(k, self.region, town.a) if k == current and room == 0 and self.region else keep.lifted(k, current, getattr(self, "now_people", None))
         state = t.a, t.b, roof
         key = (t.a.tobytes(), t.b.tobytes(), state[2], pal[:16].tobytes())
         q = self.parts.get(name)
@@ -515,12 +526,13 @@ class TownScene(Scene):
     def _drawn(town, room):
         """A map without the rooms beside it, or a copy of it all."""
         from town import Town
-        if room == 0 and (town.number in joined.ISLANDS or town.number in storeys.ROOMS or town.open and town.number in storeys.FIELDS):
+        if not room and (town.number in joined.ISLANDS or town.number in storeys.ROOMS or town.number in storeys.ASIDE or town.number in storeys.PATCH or town.open and town.number in storeys.FIELDS):
             return joined.outdoors(town)
         return Town(town.number, town.width, town.height, town.a, town.b, town.roof, town.people, town.vram, town.ram, open=town.open)
 
     def _outlands(self, k):
         """The land round a small map, or None until a helper has made it."""
+        k = vista.OF.get(k, k)
         name = (OUTLANDS + k, 0, k)
         if name in self.parts:
             return self.parts[name]
@@ -528,16 +540,17 @@ class TownScene(Scene):
             self.wanted[name] = None
             return None
         from outlands import build
-        return self._settle(name, *build(self.atlas, k))
+        return self._settle(name, *(build if k in ALONE else vista.build)(self.atlas, k))
 
     def _settle(self, name, land, picture, tree):
         q = self.parts[name] = Part(land, land.corner, moving=False)
-        q.sea(land.bank, ~land.covered, False)                # the water of the small map itself is drawn, and moves, with that map
+        if name[2] in ALONE:
+            q.sea(land.bank, ~land.covered, False)                # the water of the small map itself is drawn, and moves, with that map
         q.t_wave.set(np.full((1, 1, 1), 128, np.uint8))
-        q.fill(picture, tree, [(x, -0.04, z) for x, z in land.trees])
+        q.fill(picture, tree, q.planted(land.trees))
         q.name, q.key, q.cuts = name, (b"", b"", 0, b""), []
         for n, p in self.parts.items():
-            if n[0] == name[2]:                               # it was ready first
+            if n[0] == name[2] and name[2] in ALONE:                               # it was ready first
                 p.sea(land.shore, np.ones_like(p.place.own), True)
         return q
 
@@ -636,6 +649,10 @@ class TownScene(Scene):
         for y, x in np.argwhere((part & 0x7000) != 0) + (y0, x0):
             r = int(a[y, x] & 0x7000)
             near[r] = min(near.get(r, 99), d(y, x))
+        for y, x in np.ndindex(part.shape):               # the same for tents, and for houses without a roof of the game's own
+            r = camp.inside(self.name[0], x + x0, y + y0) if not self.name[1] else 0
+            if r:
+                near[r] = min(near.get(r, 99), d(y + y0, x + x0))
         if roof:
             near[0] = 0.5
         todo += [(n, q.key, (q.key[0], q.key[1], r, q.key[3])) for r, n in near.items() if r != roof]
