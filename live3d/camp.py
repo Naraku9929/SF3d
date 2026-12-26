@@ -16,7 +16,7 @@ TENTS = {9: [(37, 6, 41, 11, (38,), 38), (16, 26, 28, 34, (19, 24), 20), (31, 26
 # each wagon: left, top, right, first row of its wheels; the column of its steps, their last row
 WAGONS = {9: [(9, 15, 18, 23, 13, 24), (19, 15, 28, 23, 23, 24), (30, 15, 39, 23, 34, 24)],
           10: [(14, 9, 23, 17, 18, 19), (8, 20, 17, 28, 12, 30), (26, 15, 35, 23, 30, 24)]}
-GANGWAY = {9: [(18, 18, 19, 21), (39, 18, 40, 21), (40, 16, 43, 23)], 10: [(35, 18, 36, 21), (36, 16, 39, 23)]}       # from wagon to wagon, and the cab of the engine
+GANGWAY = {9: [(18, 18, 19, 21), (39, 18, 40, 21), (40, 17, 45, 21)], 10: [(35, 18, 36, 21), (36, 17, 41, 21)]}       # from wagon to wagon, and the cab of the engine
 GRASS = 0xD3                                              # a square of plain grass
 WHEELS = 2.0, 7.0                                         # how far from its left side the middles of its wheels are
 

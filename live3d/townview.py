@@ -19,6 +19,7 @@ import bigtop
 import furniture
 import grotto
 import fences
+import engine
 import harbour
 import hillside
 import stern
@@ -344,6 +345,7 @@ class Place:
             breach.mark(self.number, self.counter, self.refloor)
             fences.mark(self.number, self.counter, self.refloor)
             camp.mark(self.number, self.counter, self.refloor)
+            engine.mark(self.number, self.counter, self.refloor)
             if self.number == abbey.NUMBER:
                 abbey.mark(self.counter, self.refloor, *(m[PAD:-PAD, PAD:-PAD] for m in (self.hole, self.lift)))
         self.grey &= ~self.counter
@@ -1270,6 +1272,7 @@ class Place:
         if self.number in (2, 3, 32, 40):                 # plain ground under palms and dead trees, not the water or paving beside them
             pick[self.standing] = STANDING[self.number][1][0]
         camp.grass(self.number, pick)
+        engine.grass(self.number, pick)
         pick[pick < 0] = np.where(inside[pick < 0], IN, OUT)
         art = {int(k): block(int(k)) for k in np.unique(pick[need])}
         for y, x in np.argwhere(need):
@@ -1459,7 +1462,7 @@ class Place:
             parts += self._seams()
         if (self.number, self.room) == MACHINES:
             parts += self._machines()
-        parts = openings.cut(self, camp.trim(self, parts)) + openings.build(self) + self._boxes(foot) + camp.build(self, PAD, getattr(self, "high", 0))
+        parts = openings.cut(self, camp.trim(self, parts)) + openings.build(self) + self._boxes(foot) + camp.build(self, PAD, getattr(self, "high", 0)) + engine.build(self, PAD)
         parts += self._steps()
         if (self.number, self.room) in storeys.CROWNS:
             parts += self._crown(*storeys.CROWNS[self.number, self.room])
@@ -2551,6 +2554,8 @@ class Place:
 
     def blocks(self, x, y, z):
         """Is this point inside a wall, a roof or the top of a doorway?"""
+        if engine.blocks(self, x, y, z):
+            return True
         if self.hills:
             y -= self.soil(x, z)
         i, j = int(np.floor(x)) + PAD, int(np.floor(z)) + PAD
