@@ -20,6 +20,7 @@ FLOORS = [(TOP, (6, 40, 9, 42.05), (5, 39.35, 9.97, 42.65)), (TOP, (16, 40, 19, 
           (SLIDE, (5, 42.65, 10, 49.05), (4, 42.65, 10.97, 49.64))]
 GAPS = [(TOP, (6.97, 42.05, 8.02, 42.65)), (TOP, (15, 41, 16, 42.05)), (TOP, (9, 41, 9.97, 42.05)), (MIDDLE, (16.93, 47.05, 18.03, 47.6)),
         (MIDDLE, (15, 42.65, 19, 43.25)), (LOW, (17, 47.6, 19.97, 48.35))]
+BLOCK = (18.03, 47.05, 19.97, 51.0)                       # beside the ladder the tower comes forward as far as the foot of the ladder
 # low walls: height of the floor, left, back, right, front, the drawing of the top, the sides that face the terrace
 WALLS = [(TOP, 5, 39.35, 9.97, 40, (5, 39, 9.97, 39.62), "s"), (TOP, 5, 40, 6, 42.05, (5, 40, 6, 41.7), "e"), (TOP, 9, 40, 9.97, 41, (9, 39.8, 9.97, 40.64), "ws"),
          (TOP, 5, 42.05, 6.97, 42.65, (5, 42.03, 6.97, 42.64), "ne"), (TOP, 8.02, 42.05, 9.97, 42.65, (8.02, 42.03, 9.97, 42.64), "nw"),
@@ -27,7 +28,6 @@ WALLS = [(TOP, 5, 39.35, 9.97, 40, (5, 39, 9.97, 39.62), "s"), (TOP, 5, 40, 6, 4
          (TOP, 15, 42.05, 19.97, 42.65, (15, 42.03, 19.97, 42.64), "n"),
          (MIDDLE, 13, 42.65, 15, 43.25, (16, 42.03, 18, 42.64), "s"), (MIDDLE, 13, 43.25, 14, 47.05, (13, 44.5, 13.99, 46.9), "e"),
          (MIDDLE, 13, 47.05, 16.93, 47.6, (13, 47.05, 16.93, 47.64), "ne"), (MIDDLE, 19, 42.65, 19.97, 47.05, (19, 45.6, 19.97, 46.9), "w"),
-         (MIDDLE, 18.03, 47.05, 19.97, 47.6, (18.03, 47.05, 19.97, 47.64), "nw"),
          (LOW, 16, 47.6, 17, 52.05, (16, 50.5, 16.97, 51.9), "e"), (LOW, 19.97, 48.35, 22.96, 49, (20, 48.02, 22.96, 48.6), "s"), (LOW, 22, 49, 22.96, 52.05, (22, 49, 22.96, 51.8), "w"),
          (LOW, 16, 52.05, 22.96, 52.65, (16, 52.03, 22.96, 52.64), "n"),
          (SLIDE, 4, 42.65, 5, 49.05, (4, 45.8, 4.97, 48.8), "e"), (SLIDE, 9.97, 42.65, 10.97, 49.05, (10, 45.8, 10.97, 48.8), "w"),
@@ -106,11 +106,16 @@ def build(place, town):
     front(6.97, 8.02, 42.65, TOP, SLIDE, 0)
     front(13, 16, 47.6, MIDDLE, FOOT, 47.7)
     front(16, 18.03, 47.6, MIDDLE, LOW, 0)
-    front(18.03, 19.97, 47.6, MIDDLE, LOW, 47.7)
     front(16, 22.96, 52.65, LOW, FOOT, 0)
     front(4, 10.97, 49.64, SLIDE, FOOT, 0)
     for h, l, b, r, f, top, inner in WALLS:
         box(l, r, h, h + EDGE, b, f, top=pic(*top), **{k: pic(*STONE) if k in inner else PLAIN for k in "nesw"})
+    l, b, r, f = BLOCK
+    hi, k = MIDDLE + EDGE, 0.28
+    box(l, r, MIDDLE, hi, b, f, n=pic(*STONE))
+    box(l, r, LOW, hi, b, f, s=pic(l, 47.7, r, 50.95), e=PLAIN, w=PLAIN)
+    for z0, z1, v0, v1 in ((b, b + k, b, b + k), (b + k, f - k, b + k, b + k + .03), (f - k, f, 47.64 - k, 47.64)):   # its top: the ends as drawn, the middle drawn out
+        face(((l, hi, z0), (l, hi, z1), (r, hi, z1), (r, hi, z0)), pic(l, v0, r, v1))
     # the footbridge
     dark = 12.0, 42.18
     for x in range(10, 15):
