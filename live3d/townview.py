@@ -8,6 +8,7 @@ import numpy as np
 import belfry
 import breach
 import changer
+import circus
 import bigtop
 import furniture
 import laboratory
@@ -260,12 +261,15 @@ class Place:
             self.counter |= bigtop.rails(n.shape)
             self.refloor |= bigtop.rails(n.shape)
         if self.number == bigtop.HALL:
+            circus.mark(self.refloor, town.a)
             m = bigtop.canvas(town.a) | bigtop.screens(town.a)
             self.counter |= m
             self.refloor |= m
         self.lift, self.steps = np.zeros((self.H, self.W), np.float32), LIFTS.get(self.number, (0, (), (), ()))[3]
         for x0, y0, x1, y1 in LIFTS.get(self.number, (0, ()))[1]:
             self.lift[y0 + PAD : y1 + PAD, x0 + PAD : x1 + PAD] = LIFTS[self.number][0]
+        if self.number == circus.HALL:
+            circus.levels(self.lift, PAD)
         self.hole = np.zeros((self.H, self.W), bool)
         if self.number == pools.NUMBER and not room:
             self.hole, sunk = pools.levels(self.hole.shape, PAD)
@@ -347,6 +351,8 @@ class Place:
                     w, h = rounds.SIZE.get(name, (1, 1))
                     self.turned[y : y + h, x : x + w] = True
         blocked = (town.a & 0x8000) != 0
+        if self.number == circus.HALL:                    # crates, chests and benches, built by circus.py
+            self.turned |= circus.solid(town.a)
         kind[self.turned] = np.where(blocked, LOW, GROUND)[self.turned]
         for l, t, r, d in self._torches():                # the blue round a flame is no water
             part = kind[int(t) : int(d) + 1, int(l) : int(r) + 1]
@@ -360,6 +366,8 @@ class Place:
         self.seats = {(x, y): rounds.SHAPES[name]["rings"][0][2] for name, x, y in self.rounds if name.startswith("stool") and not blocked[y, x]}
         if self.number == changer.PLACE[0]:
             self.seats.update(changer.SEATS)
+        if self.number == circus.HALL:
+            self.seats.update(circus.SEATS)
         self.base_kind = self.first_kind = kind
         self.doors = ((town.a & 0x0C00) != 0) & (kind == WALL)  # shut now; see set_state
         ix, iy = np.clip(np.arange(self.W) - PAD, 0, self.w - 1), np.clip(np.arange(self.H) - PAD, 0, self.h - 1)
@@ -756,7 +764,7 @@ class Place:
         self.cuts = []                                    # where each stands, and which picture; people step in front of those they can walk to
         if self.standing.any():
             free = (town.a & 0x8000) == 0
-            self.cuts = [((x + 0.5, 0.0, y + (0.3 if free[y, x] else 0.95)), self.cut_ids.index(town.a[y, x] & 0x3FF)) for y, x in np.argwhere(self.standing & ~cover)]
+            self.cuts = [((x + 0.5, float(self.lift[y + PAD, x + PAD]), y + (0.3 if free[y, x] else 0.95)), self.cut_ids.index(town.a[y, x] & 0x3FF)) for y, x in np.argwhere(self.standing & ~cover)]
         self.extra = []
 
     def _apart(self):
@@ -854,6 +862,8 @@ class Place:
         if self.number == changer.PLACE[0]:
             laboratory.clean(right)
         self._sweep(town, right)
+        if self.number == circus.HALL:
+            circus.clean(left, right, town.a)
         if self.hole.any():
             pools.floor(self, right)
         for x, y, name in PIPES.get(self.number, ()):
@@ -1263,7 +1273,7 @@ class Place:
         t = [self.uv(np.where(self.built[m], 2 * self.w + 0.5, self.sx[m] + self.w + e + cx * (1 - 2 * e)),
                      np.where(self.built[m], 11.5, self.sy[m] + e + cy * (1 - 2 * e))) for cx, cy in C4]
         isrock = self.kind[m] == ROCK
-        short = (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
+        short = (self.number != circus.HALL) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
         for u, v0, _ in self.steps:
             short &= x != u + PAD
         p = np.stack([np.stack([x + cx - PAD, self.rock[y + cy, x + cx] * isrock + self.lift[y, x], y + np.where(short, 0.4, 1.0) * cy - PAD], -1) for cx, cy in C4], 1).astype(np.float32)
@@ -1327,7 +1337,7 @@ class Place:
         if self.tent and self.own[bigtop.AREA[1] + PAD, bigtop.AREA[0] + PAD]:
             parts += bigtop.build(self) + bigtop.fence(self)
         if self.number == bigtop.HALL:
-            parts += bigtop.hall(self)
+            parts += bigtop.hall(self) + circus.build(self, town.a)
         if (self.number, self.room) == belfry.PLACE:
             parts += belfry.build(self)
         if (self.number, self.room) == terraces.PLACE:
@@ -2338,6 +2348,8 @@ class Place:
             return 0.0
         j = int(np.floor(z)) + PAD
         best = max(float(self.box[j, i] + self.lift[j, i]), float(self.rock[j : j + 2, i : i + 2].mean()) if self.kind[j, i] == ROCK else 0.0)
+        if self.number == circus.HALL:
+            best = max(best, circus.slope(x, z))
         for q in range(j, j - 6, -1):  # walls and roofs stand a little further down than they are drawn
             if q >= 0 and self.raised[q, i] and self.Z0[q, i] <= z <= self.Z1[q, i] and not self.arch[q, i]:
                 best = max(best, float(self.tall[q, i]) + float(self.slope[q : q + 2, i : i + 2].mean()) * self.cover[q, i])
