@@ -367,7 +367,7 @@ class TownScene(Scene):
                             c = [(xa - PAD, max(A, lo), za - PAD), (xa - PAD, lo, za - PAD), (xb - PAD, lo, zb - PAD), (xb - PAD, max(B, lo), zb - PAD)]
                             w = [t(0, 0), t(0, .98), t(1, .98), t(1, 0)] if (v // C) % 2 == 0 else [t(1, 0), t(1, .98), t(0, .98), t(0, 0)]
                             out += [(*c[e], *n, *w[e]) for e in (0, 1, 2, 0, 2, 3)]
-        side = self._gable(p, gone, own) if p.cover.any() else np.zeros((0, 8), np.float32)
+        gable = self._gable(p, gone, own) if p.cover.any() else np.zeros((0, 8), np.float32)
         # where a wall or a rock was taken away the ground shows the top of that wall: draw it like the nearest square one can walk on
         R = np.zeros((p.H, p.W), bool)
         for m in (p.raised, p.hung, p.cover, p.stub, p.lone, p.rock[:-1, :-1] > 0.05, p.box > 0):
@@ -411,7 +411,7 @@ class TownScene(Scene):
                     out += [(*c[e], *((s, 0, 0) if d == 0 else (0, 0, s)), *t[e]) for e in (0, 1, 2, 0, 2, 3)]
         if not hasattr(q, "m_bank"):
             q.m_bank = gl.Mesh((3, 3, 2))
-        q.m_bank.set(q.move(np.concatenate([np.array(out, np.float32).reshape(-1, 8), side])))
+        q.m_bank.set(q.move(np.concatenate([np.array(out, np.float32).reshape(-1, 8), gable])))
 
     @staticmethod
     def _gable(p, gone, own):

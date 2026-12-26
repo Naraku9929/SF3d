@@ -11,6 +11,7 @@ import belfry
 import breach
 import burrow
 import camp
+import openings
 import changer
 import circus
 import classroom
@@ -40,7 +41,7 @@ SQ, PAD = 24, 12
 ids = lambda s: [int(k, 16) for k in s.split()]
 GROUND, WATERY, TREE, WALL, LOW, ROCK, VOID, FENCE = range(8)
 SHARED = {
-    TREE: ids("2 3 4 6 2d 36 78 79 7a 7c 7d 7e 80 82 86 89 9c a0 a9 aa b1 b4 b5 b6 f6"),
+    TREE: ids("87 88 184 1f5 2 3 4 6 2d 36 78 79 7a 7c 7d 7e 80 82 86 89 9c a0 a9 aa b1 b4 b5 b6 f6"),
     WATERY: ids("4a 4b 4c 8f 74 75 76 77 78f 92 95 8b a1 a2 a6 a7 ab ac af 6d 9a bb d0 d4 d8 da e5 e6 e7 ea ec f0 f4 f9 fd fe ff 100 104 106 108 109 10c"),
     LOW: ids("20 27 39 7f 8e eb 1f 28 23 24"),
     VOID: [5],
@@ -92,6 +93,10 @@ FIELD = {0: (3, 13)}                                   # colours of open ground:
 for m in (*range(7, 12), *range(13, 18), *range(26, 44)):
     EXTRA.setdefault(m, {})
 EXTRA[7] = {**EXTRA[7], LOW: EXTRA[7].get(LOW, []) + ids("1a7"), GROUND: EXTRA[7].get(GROUND, []) + ids("2c9")}  # a desk that stands close under a wall
+# trees that are drawn together with the rock, the roof or the wall beside them
+BESIDE = {3: "321", 8: "2c4", 9: "29b 298", 10: "29b 298", 13: "234", 14: "263 26c", 29: "2cd 2e0 31a 334 33c 33d 344"}
+for m, them in BESIDE.items():
+    EXTRA[m] = {**EXTRA.get(m, {}), TREE: EXTRA.get(m, {}).get(TREE, []) + ids(them)}
 DISTANT = {7: ids("1d3 30a 30b 30c 30d 30e")}           # hills on the horizon of the sea
 EXTRA[7][WATERY] = DISTANT[7]
 EXTRA[42] = {GROUND: ids("2d7 2e9 2eb 2f7 2f8 2f9 2fa 2fb 2fc 2fd")}   # the mouths of the tunnels of light
@@ -1454,7 +1459,7 @@ class Place:
             parts += self._seams()
         if (self.number, self.room) == MACHINES:
             parts += self._machines()
-        parts = camp.trim(self, parts) + self._boxes(foot) + camp.build(self, PAD, getattr(self, "high", 0))
+        parts = openings.cut(self, camp.trim(self, parts)) + openings.build(self) + self._boxes(foot) + camp.build(self, PAD, getattr(self, "high", 0))
         parts += self._steps()
         if (self.number, self.room) in storeys.CROWNS:
             parts += self._crown(*storeys.CROWNS[self.number, self.room])
@@ -1606,6 +1611,10 @@ class Place:
         arch &= ~(self.deep[y, x] & (rows > 0))
         for k in range(1, 4):                             # a closed door fills its doorway, from the floor up
             arch &= ~(self.leaf[np.minimum(y + k, self.H - 1), x] & (rows >= k))
+        # the front of a building with a way in that has no door: it is drawn as the floor one sees through it
+        below = np.minimum(y + 1, self.H - 1)
+        way = south & (rows > 0) & self.walk[below, x] & ~self.leaf[below, x] & (self.cover[y, x] | self.deep[y, x])
+        arch |= way
         z0 = np.where(arch & self.deep[y, x] & ~self.cover[y, x] & (z1 - z0 > 1.05), np.maximum(z0, z1 - LINTEL), z0)
         grid = lambda v, fill: (lambda g: (g.__setitem__((y, x), v), g)[1])(np.full((self.H, self.W), fill, np.float32))
         A, Z0, Z1 = grid(arch, 0) > 0, grid(z0, 0), grid(z1, 0)
@@ -1663,6 +1672,13 @@ class Place:
         Xa, Ya = np.where(art, sx, wall), np.where(art, sy + np.minimum(self.reach_now[y, x], 1), plain)
         Yb = np.where(rows > 0, sy + 1 + rows, np.where(art, sy + 1, plain + np.minimum(H, 1.9)))
         lo = np.where(arch, clear, sill)
+        for i in np.nonzero(way)[0]:                      # over it the wall beside it goes on
+            for d in (1, -1, 2, -2, 3, -3):
+                j = np.nonzero((y == y[i]) & (x == x[i] + d) & south & ~way & (rows > 0))[0]
+                if len(j):
+                    Xa[i], Ya[i] = Xa[j[0]], Ya[j[0]]
+                    Yb[i] = Ya[i] + (Yb[j[0]] - Ya[i]) * (T[i] - clear[i]) / T[i]
+                    break
         shut = np.zeros(len(y), int)                      # which row below the top has a closed door in it
         for i in np.nonzero(k & (rows > 0))[0]:
             shut[i] = next((q for q in range(1, rows[i] + 1) if self.leaf[y[i] + q, x[i]]), 0)
@@ -1745,6 +1761,9 @@ class Place:
             for d, q in ((1, u - 1), (-1, u + 1)):
                 if not (R[j - 1, q] and A[j - 1, q]):
                     e_ = U + (.004 if d > 0 else .996)
+                    if s > 0:                             # a wagon: boards inside as well
+                        out.append(self._side(d, 0, *one(e_, zb, e_, zf, c, s), *one(U - 1, zf - 1 - rows[i] + self.reach_now[y[i], u - 1], zf)))
+                        continue
                     out.append(self._side(d, 0, *one(e_, zb, e_, zf, c, 0), *one(2.0 * self.w, 0, 1.4)))
         # beside a wide opening the wall's own edge is drawn on, as it is along the room
         ink = [np.argwhere(self.art_now == k) for k in (1, 0)]

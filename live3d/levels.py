@@ -29,7 +29,12 @@ class Spec:
 
 def _caravans():                                          # the meadow, and the wooded bank round it
     U = 1.3
-    return Spec([(20, 7, U), (30, 5, U), (38, 11, U), (20, 14, 0)], [(22, 8, 23, 10, U, 0), (7, 13, 8, 15, U, 0), (38, 12, 39, 14, U, 0)], built=[(37, 6, 41, 11), (17, 5, 23, 6), (16, 26, 28, 34), (31, 26, 38, 33)])
+    return Spec([(20, 7, U), (30, 5, U), (38, 11, U), (20, 14, 0)], [(22, 8, 23, 10, U, 0), (7, 13, 8, 15, U, 0), (38, 12, 39, 14, U, 0)], [(-12, -12, 61, 0, 8.5)], built=[(37, 6, 41, 11), (17, 5, 23, 6), (16, 26, 28, 34), (31, 26, 38, 33)])
+
+
+def _camp():                                              # the caravans' camp below a steep hillside
+    return Spec([(20, 14, 0)], flat=[(-12, -12, 48, 0, 8.5)] + [(48, -1 - i, 62, -i, 1.2 * i) for i in range(8)] + [(48, -12, 62, -8, 8.5)], sea=0, rest=0,  # in the east the wood climbs beside the rock
+                built=[(25, 4, 35, 13), (36, 5, 43, 12), (8, 8, 12, 13), (14, 9, 23, 20), (26, 15, 43, 25), (8, 20, 17, 31), (19, 26, 28, 33), (0, 7, 50, 41)])
 
 
 def _falls():                                             # the village above the waterfall
@@ -127,7 +132,7 @@ def _islands():                                           # the lake within the 
                 cliffs=[(24, 24, 30, 25), (32, 24, 39, 25), (39, 19, 45, 20), (40, 29, 45, 30)], walls=[(24, 18, 30, 24, S), (32, 17, 39, 24, S), (39, 13, 45, 19, S), (40, 23, 45, 29, S)])
 
 
-MAPS = {39: _hall(), 6: _stage(), 17: _porch(), 26: _spring(), 32: _islands(), 35: _bridge(), 37: _throne(), 42: _ice(), 43: _dragon(), 28: _mountain(), 9: _caravans(), 30: _falls(), 31: _anchors(), 36: _tower(), 27: _cave(), 29: _fort()}
+MAPS = {39: _hall(), 6: _stage(), 17: _porch(), 26: _spring(), 32: _islands(), 35: _bridge(), 37: _throne(), 42: _ice(), 43: _dragon(), 28: _mountain(), 9: _caravans(), 10: _camp(), 30: _falls(), 31: _anchors(), 36: _tower(), 27: _cave(), 29: _fort()}
 
 
 def height(number, x, y):

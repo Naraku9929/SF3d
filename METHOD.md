@@ -38,6 +38,8 @@ neighbouring maps from the ROM by the game's own routines, run in a separate sma
 * the quarry of the mountain battle lies at the end of Bustoke's east road (`quarry.py`). That place is made up: in the game the overworld lies between them.
 * west of Bustoke the drawing shows sky with peaks along the bottom: a view into the distance. In 3D that is a forest far below and a made-up range of mountains behind it (`_range` in `hillside.py`). The edge of the ground there runs slantwise through its squares, so those squares are folded along it.
 * a long staircase in a room of its own (`Climb` in `hillside.py`): the room is built level and then leans up along its stairs, walls and all, so that its top meets the room above.
+* trees that share a square with rock, a roof or a wall (`BESIDE` in `townview.py`): found by comparing every square of every map with the squares that hold a whole tree. Without this they are painted flat on the slope.
+* doorways without a door: the drawing shows the floor inside through them, so a front with a square one can walk on in its first row is an opening (`way` in `townview.py`), never a wall with that floor on it. Doorways the picture hides, in back walls and between wagons, are in `openings.py`; they were found by looking for walkable squares under a roof next to walkable squares outside.
 
 `storeys.py` does the same for rooms. The console kept upper floors and cellars on empty squares of the same map. A staircase stands on the same
 square on both floors, so the table of teleports is enough to hang every room above, below or behind the place it is entered from.
