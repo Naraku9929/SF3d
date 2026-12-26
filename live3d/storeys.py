@@ -46,6 +46,8 @@ WALLS = {(0, 4): 0.75, (14, 4): 0.75}                   # rooms with walls of an
 TOPS = {0: 4, 14: 4}                                    # a tower's top, which can be seen from outside; the rooms below it are inside the tower
 # open tower tops: the floor one can walk on (left, top, right, bottom), the outside of the wall round it, and the tower below, all in squares of the map
 CROWNS = {(0, 4): ((54, 36, 58, 40), (52.7, 35.5, 59.3, 41.3), (53, 36.33, 59, 41)), (14, 4): ((56, 35, 60, 38), (54.7, 34.0, 61.3, 39.3), (55, 34.33, 61, 39))}
+RAISED = {(13, 8): 2.6}                                 # higher than one plain floor up: the terraces above the roof of the school (terraces.py)
+OUTSIDE = ((13, 8),)                                    # up there the rooms below are under the roof
 BURIED = {4: (1, 2), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
 DARK = (11, 15, 16, 17, 26, 27, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
 INSIDE = {0: (1, 2, 3, 4, 5), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
@@ -82,7 +84,7 @@ def offset(number, r):
     if not parent and number in LIFTS:
         lift = LIFTS[number][0] * any(x0 <= px < x1 and y0 <= py < y1 for x0, y0, x1, y1 in LIFTS[number][1])
     d = way(number, r)
-    return ox + px - x, oy + lift + (0.02 if d == DOOR else high(number, parent) if d == UP else -high(number, r) - 0.03), oz + py - y
+    return ox + px - x, oy + lift + (0.02 if d == DOOR else high(number, parent) if d == UP else -high(number, r) - 0.03) + RAISED.get((number, r), 0.0), oz + py - y
 
 
 def path(number, r):
@@ -95,6 +97,8 @@ def path(number, r):
 
 def shown(number, r):
     """What to draw along with a room: the rooms on the way there. In a tower that stands on the map its outside hides those."""
+    if (number, r) in OUTSIDE:
+        return [0]
     way_ = path(number, r)[:-1]
     if r in BURIED.get(number, ()):
         way_ = [q for q in way_ if q in BURIED[number]]

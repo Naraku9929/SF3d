@@ -120,8 +120,8 @@ class Builder:
         (img0, _), (img1, look) = self._draw(name, *old, tiles, pal), self._draw(name, *new, tiles, pal)
         SQ = 24
         d = (img0 != img1).reshape(img0.shape[0] // SQ, SQ, -1, SQ).any((1, 3))
-        w, to, back = (d.shape[1] - 1) // 2, [], []
-        for x0, x1 in ((0, w), (w, 2 * w), (2 * w, 2 * w + 1)):
+        w, to, back = self.places[name].w, [], []
+        for x0, x1 in ((0, w), (w, 2 * w), (2 * w, d.shape[1])):
             ys, xs = d[:, x0:x1].any(1).nonzero()[0], d[:, x0:x1].any(0).nonzero()[0]
             if len(ys):
                 x, y, u, v = (x0 + xs[0]) * SQ, ys[0] * SQ, (x0 + xs[-1] + 1) * SQ, (ys[-1] + 1) * SQ

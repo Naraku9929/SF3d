@@ -6,7 +6,11 @@ how something looks; where people stand comes from memory alone.
 """
 import numpy as np
 import belfry
+import breach
 import bigtop
+import furniture
+import pools
+import terraces
 import rounds
 import shrine
 import stairs
@@ -104,7 +108,8 @@ COUNTERS = {
 # the squares whose walls go up with them (left, top, right, bottom), and the steps (column, first and last row, top one first).
 LIFTS = {0: (0.75, [(10, 5, 31, 10), (23, 8, 27, 15)], [(9, 3, 31, 14), (14, 14, 28, 19)], [(15, 10, 11), (21, 10, 11), (29, 10, 11)])}
 THRONES = {0: (17, 12, True), 7: (12, 9, True), 14: (33, 4, False)}        # left, top; has it a table on either side
-ALTARS = {2: (14, 5, True), 3: (14, 5, True), 14: (31, 33, False)}       # the desk of a priest: its square; does it stand on steps
+ALTARS = {2: (14, 5, True), 3: (14, 5, True), 14: (31, 33, False), 4: (32, 15, False), 6: (10, 8, False)}       # the desk of a priest: its square; does it stand on steps
+ON_CARPET = (4, 6)                                       # there it stands free, on a carpet
 BATTLEMENTS = (0, 14)                                    # maps with castle walls that have blocks standing on them
 HILL = {0: ((4, 8, 9, 10), 6)}                           # a cliff with a door in it: left, top, right, bottom; the column of the door
 ALONE = (12,)                                            # maps with the land round them built by outlands.py
@@ -119,6 +124,7 @@ POSTS = {27: (ids("298 299 29a 29b 29c 29d 29e 29f 2a0 2a1 2cb 2cc 2cd 2fb 2fc 2
 BRICKS = ids("298 299 29a 29b 29c 29d 29e 2a3 2a4 2a5 2aa 2ae 2b0 2b4 2b6 2ba 2bd 2be 2bf 2c5 2cb 2d5 2d9 2da 2e0 2e1 2e8 303 304 326 327 328 339 33a 33b 33c 33d 33e 342 2ac 2af")
 VAULTS = {16: (5, 0x188), 17: (5, 0x2A7)}                                  # halls with nothing but black outside: a black picture, and their floor
 SCRAPS = {16: [(26, 15, 30, 29)], 17: [(13, 0, 16, 5)]}  # spare pieces drawn beside a place, for doors that open
+LENT = {(4, 11, 23): 0x2C1}                               # half hidden in the picture: drawn like another of its kind
 FLAT = {38: [(18, 9)]}                                    # an anchor lying on the floor
 BARE = {37: 0x2D3}                                       # the plain floor, where it is not simply the nearest
 PLAIN_SIDES = (0, 5, 12, 15, 11, 38, 26, 27, 28)         # castles, tents and caves, whose sides are drawn otherwise
@@ -214,6 +220,7 @@ def marked(town):
 class Place:
     """One map. `set_state` is called again when a door opens or a roof lifts."""
 
+    tent = False                                          # is the circus tent up? (map 6)
     room = 0                                              # which room beside the map this is, if any (see storeys.py)
 
     def __init__(self, town, reader_words, tiles, current=None, ground=None, room=0):
@@ -231,15 +238,20 @@ class Place:
         # ground that is only fenced off: pictures people may walk on elsewhere on this map, unless they show a wall top
         from sf1state import draw_words
         plain = draw_words(reader_words(n, town.b, 0), tiles)
+        self.tiles0 = tiles
         self.cap_index = CAP.get(self.number, 7)
         self._tops(n, plain, town.a)
         self.counter, self.refloor = np.zeros(n.shape, bool), np.zeros(n.shape, bool)
         for c in COUNTERS.get(self.number, ()):
             x = slice(int(c[0]), int(np.ceil(c[1])))
             self.counter[c[9] : c[10], x] = self.refloor[c[9] : c[11] + 1, x] = True
-        if self.number == bigtop.NUMBER:                  # the circus tent, built by bigtop.py
+        self._furniture(town, plain)
+        self.tent = self.number == bigtop.NUMBER and bigtop.up(n)
+        if self.tent:                                     # the circus tent, built by bigtop.py
             x0, y0, x1, y1 = bigtop.AREA
             self.counter[y0:y1, x0:x1] = self.refloor[y0:y1, x0:x1] = True
+            self.counter |= bigtop.rails(n.shape)
+            self.refloor |= bigtop.rails(n.shape)
         if self.number == bigtop.HALL:
             m = bigtop.canvas(town.a) | bigtop.screens(town.a)
             self.counter |= m
@@ -247,6 +259,11 @@ class Place:
         self.lift, self.steps = np.zeros((self.H, self.W), np.float32), LIFTS.get(self.number, (0, (), (), ()))[3]
         for x0, y0, x1, y1 in LIFTS.get(self.number, (0, ()))[1]:
             self.lift[y0 + PAD : y1 + PAD, x0 + PAD : x1 + PAD] = LIFTS[self.number][0]
+        self.hole = np.zeros((self.H, self.W), bool)
+        if self.number == pools.NUMBER and not room:
+            self.hole, sunk = pools.levels(self.hole.shape, PAD)
+            self.lift += sunk
+            self.counter |= pools.open_squares(n.shape)
         if self.number in ALTARS and ALTARS[self.number][2]:
             self.lift[ALTARS[self.number][1] + PAD, ALTARS[self.number][0] + PAD] = ALTAR
         for x, y0, y1 in self.steps:                      # the steps themselves are built on the ground
@@ -258,9 +275,13 @@ class Place:
             self.counter[y : y + 2, x : x + 3] = self.refloor[y : y + 2, x : x + 3] = True
         if self.number in ALTARS:                         # built by _altar; the squares beside it belong to the wall and the floor
             x, y, _ = ALTARS[self.number]
-            self.refloor[y : y + 2, x - 1 : x + 2] = True
-            self.counter[y + 1, x - 1 : x + 2] = self.counter[y, x] = True
-            self.grey[y, [x - 1, x + 1]] = False
+            if self.number in ON_CARPET:
+                self.counter[y, x] = True
+                self.grey[y : y + 2, x] = False           # its top is as grey as that of a wall
+            else:
+                self.refloor[y : y + 2, x - 1 : x + 2] = True
+                self.counter[y + 1, x - 1 : x + 2] = self.counter[y, x] = True
+                self.grey[y, [x - 1, x + 1]] = False
         self.grey &= ~self.counter
         self.reach[self.counter] = 1.0
         if ground is not None:                            # in battle people can stand on these walls, so they stay flat
@@ -367,6 +388,24 @@ class Place:
         self._water(town, tiles)
         self._tree(tiles)
         self.key = None
+
+    def _furniture(self, town, plain):
+        """Shelves, desks, crates and chests: their squares become floor and wall, and furniture.py builds them."""
+        from sf1state import draw_words
+        blocked = (town.a & 0x8000) != 0
+        block = lambda k: draw_words(self.words(np.array([[k]], np.uint16), np.zeros((1, 1), np.uint16), 0), self.tiles0)
+        self.pieces, floor, below, self.behind = furniture.find(self.number, plain, blocked & ~self.counter, self.grey, block)
+        self.counter |= floor
+        self.refloor |= floor | below
+        self.kept = furniture.slots(self.pieces, self.behind)
+        for k, x, y in LENT:
+            if k == self.number:
+                self.kept[x, y] = len(self.kept)
+        self.plaster = furniture.plaster(self, plain, blocked, self.behind, floor)
+
+    def kept_at(self, k):
+        """Where in the texture the drawing of a square is kept that lost it to a plain wall."""
+        return 2 * self.w + 1 + k // self.h, k % self.h
 
     def _blanks(self, kind, plain, a, room):
         """Black squares the player never gets to see lie round many a map. Here the land beside them goes on over them."""
@@ -510,10 +549,17 @@ class Place:
             self.own = self.own & lake & ~rim
         if self.joined and self.number == 4:  # the moat lies north of the town
             self.wet[: PAD * SQ] = True
-            self.wet[: PAD * SQ, (PAD + 20) * SQ : (PAD + 24) * SQ] = False  # the drawbridge goes on
+            self.wet[PAD * SQ : (PAD + 8) * SQ, (PAD + 20) * SQ : (PAD + 24) * SQ] = True  # under the drawbridge, which furniture.py lays
+        if self.joined and self.number == 5:
+            self.wet[(PAD + 32) * SQ :, (PAD + 16) * SQ : (PAD + 21) * SQ] = True
+        if (self.number, self.room) == terraces.PLACE:    # that blue is the sky
+            self.wet[...] = False
         small = self.wet.reshape(self.H * 4, 6, self.W * 4, 6).mean((1, 3))
         self.bank = np.clip((soften(small, 1) - 0.35) / 0.5, 0, 1)  # 4 samples per square: 0 dry, 1 full depth
         self.low = np.zeros((self.H, self.W), np.float32)
+        self.banks = self.bank                            # how the ground falls away; the pools of the castle have sides of their own
+        if self.hole.any():
+            self.bank = pools.water(self, PAD)
         if self.number in SKY:
             self.low[...] = -6.0
         if self.number == 0 and not self.joined and not self.room:  # the tower rooms stand high above the sea
@@ -673,6 +719,13 @@ class Place:
             self.own = np.zeros_like(self.own)
             x0, y0, x1, y1 = (int(v) for v in belfry.IN)
             self.own[y0 + PAD : y1 + PAD, x0 + PAD : x1 + 1 + PAD] = True
+        if (self.number, self.room) == terraces.PLACE:     # all of it is built by terraces.py; what is blue there is the sky
+            for m in (self.raised, self.cover, self.lone, self.stub, self.hung, self.leaf):
+                m[...] = False
+            self.kind[...] = GROUND
+            self.own = np.zeros_like(self.own)
+            self.lift = terraces.levels(town, self.lift.shape, PAD)
+            self.rounds, self.pieces = [], []
         self.front0 = front | lone
         self._battlements(town)
         self._flights(town)
@@ -717,6 +770,8 @@ class Place:
         w1 = self.words(town.a & (0x8FFF if town.open else 0xFFFF), town.b, town.roof)
         one = lambda k: self.words(np.array([[k]], np.uint16), np.zeros((1, 1), np.uint16), 0)
         left = draw_words(w1, tiles)
+        more = self._keep(left, tiles)
+        furniture.doorways(self, left)
         # the game paints the shaded side of a roof plain black; lay its own roof tiles there, the sun does the shading
         slate = draw_words(self.words(np.array([[0x1000]], np.uint16), np.array([[self.slate if self.number in AUTO else SLOPE[self.number]]], np.uint16), 0), tiles)
         roof = np.repeat(np.repeat(self.now_cover(town), SQ, 0), SQ, 1)
@@ -772,12 +827,29 @@ class Place:
                         left[at][m] = left[v * SQ : v * SQ + SQ, u * SQ : u * SQ + SQ][m]
         self._floors(town, left, right, tiles)
         self._sweep(town, right)
+        if self.hole.any():
+            pools.floor(self, right)
         for x, y, name in PIPES.get(self.number, ()):
             right[y - 9 : y + (50 if name == "pipelong" else 31), x - 9 : x + 9] = self.sea[0]
         if (self.number, self.room) == shrine.PLACE:
             shrine.clean(left, right)
         at = lambda a, y, x: a[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ]
-        if self.number in ALTARS and not self.cover0[ALTARS[self.number][1], ALTARS[self.number][0]]:
+        for x, y in furniture.SIGNS.get(self.number, ()):  # the grass goes on under a sign
+            at(right, y, x)[:] = np.bincount(at(self.art_now, y, x).ravel()).argmax()
+        for p in self.pieces:                             # and plain ground behind a crate, where its top was drawn
+            if p.kind == "crate" and len(p.top) > 1 and not town.a[p.top[0][0], p.x] & 0x8000:
+                seen = at(self.art_now, p.top[0][0], p.x)[: p.top[0][1] - 1]
+                at(right, p.top[0][0], p.x)[:] = np.bincount(seen.ravel()).argmax()
+        if self.tent:                                     # grass under the fence and round the yard
+            x0, y0, x1, y1 = bigtop.YARD
+            for y, x in np.argwhere(bigtop.rails(self.base.shape) | self.refloor | self.turned):
+                if x0 <= x < x1 and y0 <= y < y1 and np.isin(at(self.art_now, y, x), (3,)).mean() > 0.12 and self.base[y, x] not in range(0x397, 0x3C8):
+                    at(right, y, x)[:] = 3
+        if self.number in ON_CARPET:
+            x, y, _ = ALTARS[self.number]
+            part = right[y * SQ : (y + 1) * SQ + 8, x * SQ - 1 : (x + 1) * SQ + 1]
+            part[3:] = np.bincount(at(right, y + 1, x)[12:].ravel()).argmax()
+        elif self.number in ALTARS and not self.cover0[ALTARS[self.number][1], ALTARS[self.number][0]]:
             x, y, steps = ALTARS[self.number]             # the wall beside the niche: as it goes on, without the steps drawn on it
             for u, wall, top, edge in ((x - 1, slice(0, 12), 3, (20, 22)), (x + 1, slice(12, 24), 20, (2, 0))):
                 seen = at(left, y, u)[2:16, wall]
@@ -871,7 +943,34 @@ class Place:
             shut = self.words(np.array([[0x400 | int(self.base[y + 1, x])]], np.uint16), np.array([[0x400]], np.uint16), 0)
             col[19 * SQ : 20 * SQ] = draw_words(shut, tiles)
             col[20 * SQ : 21 * SQ] = np.bincount(left[(y + 2) * SQ : (y + 3) * SQ, x * SQ : (x + 1) * SQ].ravel()).argmax()
-        return np.concatenate([left, right, col], 1).astype(np.uint8)
+        return np.concatenate([left, right, col] + more, 1).astype(np.uint8)
+
+    def _keep(self, left, tiles):
+        """Moves the drawings of furniture off the walls: extra columns of the texture that hold them."""
+        from sf1state import draw_words
+        kept = getattr(self, "kept", None)
+        if not kept:
+            return []
+        at = lambda x, y: np.s_[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ]
+        more = [np.zeros((self.h * SQ, SQ), left.dtype) for _ in range((len(kept) - 1) // self.h + 1)]
+        for spot, k in kept.items():
+            cell = more[k // self.h][(k % self.h) * SQ : (k % self.h + 1) * SQ]
+            if spot is None:
+                cell[: SQ // 2, : SQ // 2], cell[: SQ // 2, SQ // 2 :], cell[SQ // 2 :] = 15, 13, 8
+            elif (self.number, *spot) in LENT:
+                cell[:] = draw_words(self.words(np.array([[LENT[self.number, *spot]]], np.uint16), np.zeros((1, 1), np.uint16), 0), tiles)
+            else:
+                cell[:] = left[at(*spot)]
+        new = {}
+        for (x, y), what in self.plaster.items():
+            if what is None:
+                what = (x, y) if self.number >= 18 else None
+                new[x, y] = left[at(*what)].copy() if what else draw_words(self.words(np.array([[0x1A]], np.uint16), np.zeros((1, 1), np.uint16), 0), tiles)
+            else:
+                new[x, y] = left[at(*what)].copy() if isinstance(what, tuple) else what
+        for (x, y), picture in new.items():
+            left[at(x, y)] = picture
+        return more
 
     def _torches(self):
         """Flames drawn on walls: left, top, right, bottom on the map."""
@@ -1064,7 +1163,8 @@ class Place:
     # mesh ------------------------------------------------------------------------------
     def uv(self, X, Y):
         """Texture place for picture coordinates given in squares."""
-        return np.stack([X / (2 * self.w + 1), Y / self.h], -1)
+        kept = getattr(self, "kept", ())                  # see _keep
+        return np.stack([X / (2 * self.w + 1 + ((len(kept) - 1) // self.h + 1 if kept else 0)), Y / self.h], -1)
 
     def _nodes(self):
         """Extra height at square corners: sloping roofs and rock."""
@@ -1114,7 +1214,9 @@ class Place:
         parts = []
         self.slope, self.rock = self._nodes()
         ys, xs = np.mgrid[0 : self.H, 0 : self.W]
-        shore = self.bank.reshape(self.H, 4, self.W, 4).max((1, 3)) > 0
+        bank = getattr(self, "banks", self.bank)
+        hole = getattr(self, "hole", np.zeros((self.H, self.W), bool))
+        shore = bank.reshape(self.H, 4, self.W, 4).max((1, 3)) > 0
         shore |= grow(shore, 1) & np.isin(self.kind, (GROUND, WATERY, TREE))
         shore &= self.kind != ROCK
         rise = getattr(self, "rise", None)                # the overworld's hills and mountains, at quarter squares
@@ -1129,7 +1231,7 @@ class Place:
         e = np.float32(0.02)
         # the ground, everywhere
         well = getattr(self, "well", np.zeros_like(shore))
-        m = ~shore & self.own & ~well
+        m = ~shore & self.own & ~well & ~hole
         y, x = ys[m], xs[m]
         t = [self.uv(np.where(self.built[m], 2 * self.w + 0.5, self.sx[m] + self.w + e + cx * (1 - 2 * e)),
                      np.where(self.built[m], 11.5, self.sy[m] + e + cy * (1 - 2 * e))) for cx, cy in C4]
@@ -1144,9 +1246,9 @@ class Place:
             q = [np.stack([u + cx - PAD, 0.0 * u, v + 0.4 + 0.6 * cy - PAD], -1) for cx, cy in C4]
             parts.append(self._facing(np.stack(q, 1).astype(np.float32), np.stack([self.uv(self.sx[v + 1, u] + self.w + e + cx * (1 - 2 * e), self.sy[v + 1, u] + e + cy * 0.5) for cx, cy in C4], 1)))
         # banks and sea bed: 4 x 4 per square
-        by, bx = np.nonzero(shore & self.own & ~well)
+        by, bx = np.nonzero(shore & self.own & ~well & ~hole)
         if len(by):
-            d = np.pad(self.bank, 1, "edge")
+            d = np.pad(bank, 1, "edge")
             corner = (d[:-1, :-1] + d[1:, :-1] + d[:-1, 1:] + d[1:, 1:]) / 4
             low = np.repeat(np.repeat(self.low, 4, 0), 4, 1)
             low = np.pad(low, ((0, 1), (0, 1)), "edge")
@@ -1169,7 +1271,7 @@ class Place:
             v = np.concatenate(walls).reshape(-1, 3, 8)
             x, z, side = v[:, :, 0], v[:, :, 2], np.abs(v[:, 0, 4]) < 0.5
             walls = [v[~(side & ((x < 0.01).all(1) | (x > self.w - 0.01).all(1) | (z < 0.6).all(1) | (z > self.h - 0.01).all(1)))].reshape(-1, 8)]
-        parts += walls
+        parts += breach.build(self, walls, PAD)
         if self.room and (self.raised & self.own).any():
             parts += self._seams()
         if (self.number, self.room) == MACHINES:
@@ -1188,16 +1290,21 @@ class Place:
         for name, x, y in getattr(self, "rounds", ()):
             j, i = y + PAD, x + PAD
             if self.own[j, i] and not self.cover[j, i]:
-                parts.append(rounds.build(name, x, y, lambda X, Y: self.uv(np.float32(X), np.float32(Y)), float(self.lift[j, i])))
+                dx, dy = np.subtract(self.kept_at(self.kept[x, y]), (x, y)) if (self.number, x, y) in LENT else (0, 0)
+                parts.append(rounds.build(name, x, y, lambda X, Y: self.uv(np.float32(X + dx), np.float32(Y + dy)), float(self.lift[j, i])))
         for x, y, name in PIPES.get(self.number, ()):
             if not self.cover[y // SQ + PAD, x // SQ + PAD]:
                 parts.append(rounds.build(name, x / SQ, y / SQ, lambda X, Y: self.uv(np.float32(X), np.float32(Y))))
-        if self.number == bigtop.NUMBER and self.own[bigtop.AREA[1] + PAD, bigtop.AREA[0] + PAD]:
-            parts += bigtop.build(self)
+        if hole.any():
+            parts += pools.build(self, PAD)
+        if self.tent and self.own[bigtop.AREA[1] + PAD, bigtop.AREA[0] + PAD]:
+            parts += bigtop.build(self) + bigtop.fence(self)
         if self.number == bigtop.HALL:
             parts += bigtop.hall(self)
         if (self.number, self.room) == belfry.PLACE:
             parts += belfry.build(self)
+        if (self.number, self.room) == terraces.PLACE:
+            parts = terraces.build(self, town)
         if (self.number, self.room) == shrine.PLACE:
             parts += shrine.build(self, self.words_picture(town))
         self.fires = self._hearths() + (shrine.fires() if (self.number, self.room) == shrine.PLACE else [])
@@ -1645,6 +1752,12 @@ class Place:
             box(0.0, 1.0, -0.10, 0.90, 0, ALTAR, grey, rim)
             box(0.03, 0.97, 0.92, 1.24, ALTAR / 2, ALTAR + 0.62, (x + .05, y + .36, x + .93, y + .56), (x + .03, y + .58, x + .94, y + 1.25), (x + .2, y + .7, x + .8, y + 1.1))
             self.box[y + 1 + PAD, x + PAD] = ALTAR + 0.62
+        elif self.number in ON_CARPET:
+            wood, edge = (furniture.tones(self)[k] * 2 for k in (0, 1))
+            box(0.02, 0.98, 0.62, 1.2, 0, 0.75, (x + .03, y + .68, x + .97, y + 1.25), edge)
+            box(0.08, 0.92, 0.615, 1.205, 0.06, 0.69, wood, wood)
+            box(0.015, 0.985, 0.68, 1.14, 0.06, 0.69, wood, wood)
+            self.box[y + PAD, x + PAD] = self.box[y + 1 + PAD, x + PAD] = 0.75
         else:
             box(0.03, 0.97, 0.80, 1.22, 0, 0.75, (x + .05, y + .36, x + .93, y + .56), (x + .03, y + .58, x + .94, y + 1.25), (x + .2, y + .7, x + .8, y + 1.1))
         return out
@@ -1927,6 +2040,12 @@ class Place:
             out.append(self._side(dx, dy, xa[m], za[m], (xa if dx else xa + 1)[m], (np.floor(za) + 1 if dx else za)[m], (h + up)[m], (np.maximum(o, 0) + self.lift[np.clip(y + dy, 0, self.H - 1), np.clip(x + dx, 0, self.W - 1)])[m], Xa[m], Y0[m], Y1[m]))
         for c in COUNTERS.get(self.number, ()):
             out += self._counter(*c)
+        if getattr(self, "pieces", None):
+            out += furniture.build(self)
+            if self.hole.any():                           # what stands down there is not under water
+                for q in out:
+                    q[q[:, 1] < -0.05, 3:6] *= 0.5
+        out += furniture.extras(self) if self.number < 18 else []
         for x0, y0, x1, y1, z in TALL.get(self.number, ()):
             if self.own[y1 - 1 + PAD, x0 + PAD] and self.lone[y1 - 1 + PAD, x0 + PAD]:
                 out += self._tower(x0, y0, x1, y1, z)

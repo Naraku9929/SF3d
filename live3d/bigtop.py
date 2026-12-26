@@ -1,19 +1,69 @@
 """The circus tent of Rindo (map 6): a round tent with a pointed roof, covered with the game's own picture of it.
 The picture shows it from the front and above, so the roof's far side and the front of its wall are both there to use.
-The heights are made up. All places are in squares of the map."""
+The heights are made up. All places are in squares of the map.
+
+The map keeps the tent, its yard and its fence beside the town (STORE). When the story needs them the game copies them into the
+clearing (sub_13248, at loc_13318). Only that copy is shown: before it, there is no tent."""
 import numpy as np
 
 NUMBER = 6
-AREA = (45, 40, 51, 46)                                  # left, top, right, bottom of the squares it is drawn on
-TOP, EAVE, FOOT = (48.0, 41.42), 42.94, 43.85            # in the picture: its point, the middle of the eaves and of the foot
-MIDDLE, WIDE, HIGH, PEAK = (48.0, 43.0), 2.95, 1.75, 3.7  # in the world: where it stands, its radius, its wall and its point
+STORE, YARD = (43, 38, 53, 48), (21, 36, 31, 46)         # where the map keeps it, and where it is put up
+AREA = (23, 38, 29, 44)                                  # left, top, right, bottom of the squares it is drawn on
+TOP, EAVE, FOOT = (26.0, 39.42), 40.94, 41.85            # in the picture: its point, the middle of the eaves and of the foot
+MIDDLE, WIDE, HIGH, PEAK = (26.0, 41.0), 2.95, 1.75, 3.7  # in the world: where it stands, its radius, its wall and its point
+
+
+CLOTH_SQUARE = 24, 38, 0x398                              # one square of its picture
+
+
+def up(blocks):
+    """Has the game put the tent up? blocks: the numbers of the map's squares."""
+    x, y, k = CLOTH_SQUARE
+    return bool(blocks[y, x] == k)
+
+
+def rails(shape):
+    """The squares the fence is drawn on."""
+    m = np.zeros(shape, bool)
+    x0, y0, x1, y1 = YARD
+    m[y0, x0:x1] = m[y0:y1 - 1, x0] = m[y0:y1 - 1, x1 - 1] = True
+    return m
+
+
+def fence(place):
+    """The fence round the yard: posts and two rails, at the back and along both sides, as it is drawn."""
+    out, (X0, Y0, X1, _) = [], YARD
+    left, right, back = X0 + .5, X1 - .58, Y0 + .93
+    post, rail = (X0 + 1.42, Y0 + .06, X0 + 1.64, Y0 + .80), ((X0 + 1.72, Y0 + .10, X0 + 2.40, Y0 + .30), (X0 + 1.72, Y0 + .47, X0 + 2.40, Y0 + .65))
+    light = X0 + 1.52, Y0 + .06
+
+    def box(x0, x1, y0, y1, z0, z1, pic, along):
+        l, t, r, d = pic
+        a, b, c, e = (l, t), (l, d), (r, d), (r, t)
+        top = [light] * 4 if not along else [a, (l, (t + d) / 2), (r, (t + d) / 2), e]
+        for p, q in (([(x0, y1, z1), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1)], [a, b, c, e]), ([(x1, y1, z0), (x1, y0, z0), (x0, y0, z0), (x0, y1, z0)], [a, b, c, e]),
+                     ([(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], [a, b, c, e]), ([(x1, y1, z1), (x1, y0, z1), (x1, y0, z0), (x1, y1, z0)], [a, b, c, e]),
+                     ([(x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0)], top if x1 - x0 > z1 - z0 or not along else [e, a, top[1], top[2]])):
+            q = np.array([q], np.float32)
+            out.append(place._facing(np.array([p], np.float32), place.uv(q[..., 0], q[..., 1])))
+    row = np.linspace(left, right, 10)
+    side = back + 4 / 3 * np.arange(7)
+    for x, z in [(x, back) for x in row] + [(x, z) for x in (left, right) for z in side[1:]]:
+        box(x - .09, x + .09, 0, .98, z - .09, z + .09, post, False)
+    for (lo, hi), pic in zip(((.70, .84), (.34, .48)), rail):
+        for a, b in zip(row, row[1:]):
+            box(a + .09, b - .09, lo, hi, back - .035, back + .035, pic, True)
+        for x in (left, right):
+            for a, b in zip(side, side[1:]):
+                box(x - .035, x + .035, lo, hi, a + .09, b - .09, pic, True)
+    return out
 
 
 def build(place):
     a = np.linspace(-np.pi, np.pi, 49)                    # 0 faces the front
     sn, cs = np.sin(a), np.cos(a)
     # the edge of the roof in the picture: a wide half in front, a higher one behind
-    eave = np.stack([48.0 + 2.92 * sn, EAVE + np.where(cs > 0, 1.80, 2.74) * cs], -1)
+    eave = np.stack([26.0 + 2.92 * sn, EAVE + np.where(cs > 0, 1.80, 2.74) * cs], -1)
     out = []
 
     def add(p, n, t):
@@ -35,8 +85,8 @@ def build(place):
     b = np.abs(a)
     b = np.where(b < 1.35, b, 1.35 - np.abs((b - 1.35) % 1.4 - .7) * 0 - np.abs(((b - 1.35) % 1.3) - 0) * (b < 2.65) - (b >= 2.65) * (1.3 - (b - 2.65)))
     b = np.where(np.abs(a) < 1.35, a, np.clip(b, .62, 1.35) * np.sign(a + 1e-9))
-    up = np.stack([48.0 + 2.92 * np.sin(b), EAVE + 1.86 * np.cos(b) + .06], -1)
-    low = np.stack([48.0 + 3.12 * np.sin(b), FOOT + 2.02 * np.cos(b)], -1)
+    up = np.stack([26.0 + 2.92 * np.sin(b), EAVE + 1.86 * np.cos(b) + .06], -1)
+    low = np.stack([26.0 + 3.12 * np.sin(b), FOOT + 2.02 * np.cos(b)], -1)
     band(ring(WIDE - .1, HIGH), ring(WIDE + .06, 0.0), np.stack([sn, 0 * sn, cs], -1), up, low)
     return out
 

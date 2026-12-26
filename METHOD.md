@@ -82,15 +82,22 @@ Then there is
 * **Doors** are drawn one square high, get their full height, and the wall above them gives way.
 * **Stairs** (`stairs.py`) are a flat picture on one square. Up becomes steps through the wall to a landing, down a shaft with steps.
 * **Furniture** (`_boxes`): the drawing of a table or chest has a top and a front as well, so it becomes a box with both.
+  Shelves, counters, crates and chests (`furniture.py`) are first recognised by the colours of their rows, because one piece is often drawn across
+  several squares, with its back on the wall behind it and its foot on the floor before it. Each is then built whole, and the wall and floor get plain pictures.
 * **Round things** (`rounds.py`): tables, barrels, jars and wells are a profile turned about an axis, with the game's picture wrapped round.
 * **Trees** are cut out of their square and always face the camera. So are characters, whose pose depends on where one looks from:
   the game has three views of each and the fourth is mirrored.
 * **Rock** (`_nodes`): the height grows with the distance from the edge of the rock.
 * **Single buildings** the rules cannot do are modelled by hand from their drawing: the circus tent (`bigtop.py`), bell tower
-  (`belfry.py`), statue cave (`shrine.py`) and log cabin's surroundings (`outlands.py`).
+  (`belfry.py`), statue cave (`shrine.py`), log cabin's surroundings (`outlands.py`), the castles on the overworld (`castle.py`) and the sunken
+  channels, waterfall and sea serpents of the castle hall (`pools.py`), the terraces on the roof of the school in Manarina (`terraces.py`). `breach.py` breaks the holes into a wall that
+  the game draws as ground on top of it.
 
 Every mesh is a plain list of triangles with position, normal and place in the texture. All pictures come from the running game, which is why
 fades, flashes and palette changes show in 3D too.
+
+The land between the seven overworld maps is made up. Its edges are not: `overland.py` finds, for every pair of grounds and every side,
+the commonest picture the game itself draws there, and lays that along the filled-in squares.
 
 The overworld (`landview.py`) works with heights instead. Forest, hills and mountains rise from the edge of their patch, on a grid of
 quarter squares, built in tiles of 32 x 32 squares around the player.
@@ -99,7 +106,9 @@ quarter squares, built in tiles of 32 x 32 squares around the player.
 
 The console never showed what lies past a map's edge or behind its rooms, but a free camera does. The rules, in order: black squares
 nobody can reach are filled with the land beside them (`_blanks`), the last row goes on outward without its ragged tufts (`_bare_edge`),
-separate rooms are taken off the map, and caves and halls simply end in the dark.
+separate rooms are taken off the map, and so are pieces the game only stores there until the story needs them. The circus tent is
+one: the game copies it into the town, and only that copy is shown. People the story has no use for are parked on closed squares at the edge of the map
+and are left out (`parked` in `townscene.py`). Caves and halls simply end in the dark.
 
 ## 6. Water, light and things in the way
 

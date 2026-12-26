@@ -7,6 +7,7 @@ buildings, is chosen here and only decides how things look, never where Max is.
 import threading
 import time
 import numpy as np
+import castle
 import gl
 from overland import AT, BOXES, CUTS, FOREST, GRASS, HILL, MOUNTAIN, NX, NY, SEA, STEP, X0, Y0, Overland
 from scene import FS_SPRITE, VS_SPRITE, Scene
@@ -86,9 +87,16 @@ class Tract(Place):
         ours = lambda q: 0 <= q[0] < STEP and 0 <= q[1] < STEP
         self.boxes = [here(*b[:3]) + b[3:] + (b[:3] == (18, 30, 24),) for b in BOXES if ours(here(*b[:3]))]
         self.cuts = [here(*c[:3]) + c[3:] for c in CUTS if ours(here(*c[:3]))]
+        self.taken = [(*here(*b[:3]), b[3]) for b in BOXES + CUTS]    # also what stands on the next tile and reaches over to this one
+        k, x, y = castle.DRAWN
+        self.fort = land.pics[k][y * SQ : (y + 2) * SQ, x * SQ : (x + 2) * SQ]
         self.meadow = np.tile(land.art[2], (self.h, self.w))
         self._mesh(None)
         self.picture = self.texture(self.img, land.pal)
+
+    def uv(self, X, Y):
+        """The picture is as wide as two tiles and the castle's own drawing, which may lie across the edge of a tile."""
+        return np.stack([X / (2 * self.w + 2), Y / self.h], -1)
 
     def _nodes(self):
         z = np.zeros((self.H + 1, self.W + 1), np.float32)
@@ -101,9 +109,12 @@ class Tract(Place):
         """The castles, the small forts and the cabin: the lower part of the drawing is the front, the upper part the top."""
         out = []
         for x, y, n, split, high, deep, cabin in self.boxes:
+            if n == 2:
+                out += castle.build(self, x, y)
+                continue
             e = 0.03
             x0, x1, z1 = x + e, x + n - e, y + n - 0.12
-            z0, a, b, c = z1 - deep * n / 2 if n == 2 else z1 - deep, y + e, y + split / SQ, y + n - e
+            z0, a, b, c = z1 - deep, y + e, y + split / SQ, y + n - e
             at = lambda px, py: self.uv(np.float32(px), np.float32(py))
             face = lambda p, t: out.append(self._facing(np.array([p], np.float32), np.array([[at(*q) for q in t]], np.float32)))
             xm = (x0 + x1) / 2
@@ -120,7 +131,7 @@ class Tract(Place):
             else:
                 face([(x0, high, z0), (x0, high, z1), (x1, high, z1), (x1, high, z0)], [(x0, a), (x0, b), (x1, b), (x1, a)])
                 face([(x0, high, z1), (x0, 0, z1), (x1, 0, z1), (x1, high, z1)], [(x0, b), (x0, c), (x1, c), (x1, b)])
-                s = 7 / SQ if n == 2 else 9 / SQ
+                s = 9 / SQ
                 log, h = [(x0, b + .02), (x0, c - .06), (x0 + s, c - .06), (x0 + s, b + .02)], high
             face([(x0, h, z0), (x0, 0, z0), (x0, 0, z1), (x0, h, z1)], log)
             face([(x1, h, z1), (x1, 0, z1), (x1, 0, z0), (x1, h, z0)], log)
@@ -128,18 +139,20 @@ class Tract(Place):
         return out
 
     def texture(self, img, pal):
-        """As drawn | ground with water and buildings taken out | unused column. Under the trees lies the forest as drawn: dark, with the game's edges."""
+        """As drawn | ground with water and buildings taken out | the castle. Under the trees lies the forest as drawn: dark, with the game's edges."""
         K = lambda m: np.repeat(np.repeat(m, SQ, 0), SQ, 1)
         right = img.copy()
         gone = np.zeros(img.shape, bool)
-        for x, y, n, *_ in self.boxes + self.cuts:
-            gone[y * SQ : (y + n) * SQ, x * SQ : (x + n) * SQ] = True
+        for x, y, n in self.taken:
+            gone[max(0, y * SQ) : max(0, (y + n) * SQ), max(0, x * SQ) : max(0, (x + n) * SQ)] = True
         gone |= self.wet[PAD * SQ : -PAD * SQ, PAD * SQ : -PAD * SQ] | K(self.terrain == SEA)
         right[gone] = self.meadow[gone]
         # banks: strips of blue left over beside the water
         left_over = np.isin(right, (9, 10))
         right[left_over] = self.meadow[left_over]
-        return pal[np.concatenate([img, right, np.zeros((self.h * SQ, SQ), img.dtype)], 1)]
+        extra = np.zeros((self.h * SQ, 2 * SQ), img.dtype)
+        extra[: 2 * SQ] = self.fort
+        return pal[np.concatenate([img, right, extra], 1)]
 
     # what the camera and the people need
     def ground(self, x, z):
@@ -226,6 +239,10 @@ class LandScene(TownScene):
         self.flash(bt, words, (k, self.edition))
         Scene._units(self, bt, tiles, np.concatenate([base[:32], base[32:]]))
         Scene._hud(self, bt, tiles, now)
+
+    def stand(self, x, y):
+        """The land is drawn in tiles, each with squares of its own: look the height up where the square lies in the whole land."""
+        return self.ground(x + 0.5 + self.base[0], y + 0.5 + self.base[2])
 
     def tend(self):
         """Has a helper process work out the tiles, nearest first; without one a thread does it, once they are needed."""

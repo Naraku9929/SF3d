@@ -51,6 +51,7 @@ def crossing(number, at, new):
 
 def outdoors(t):
     """The map with its separate rooms replaced by the ground that surrounds it."""
+    import bigtop
     import storeys
     a, b = t.a.copy(), t.b.copy()
     if t.number not in ISLANDS:
@@ -58,6 +59,9 @@ def outdoors(t):
             a[y0:y1, x0:x1], b[y0:y1, x0:x1] = storeys.FILL.get(t.number, t.a[max(0, y0 - 1), x0] if t.number in storeys.FIELDS else t.a[y0, x0] | 0x8000), 0
     for x0, y0, x1, y1 in ISLANDS.get(t.number, ()):
         a[y0:y1, x0:x1], b[y0:y1, x0:x1] = FILL[t.number], 0
+    if t.number == bigtop.NUMBER:                         # the tent is kept out at sea until the game puts it up
+        x0, y0, x1, y1 = bigtop.STORE
+        a[y0:y1, x0:x1], b[y0:y1, x0:x1] = 0x804A, 0
     if t.number == 4:  # the drawn castle front makes way for the real castle: moat and drawbridge
         a[0:8, 14:30], b[0:8, 14:30] = 0x804A, 0
         a[0:8, 21], a[0:8, 22] = 0x2D2, 0x2D3

@@ -314,7 +314,7 @@ class Scene:
                 rgba = np.dstack([pal[img + u.pal * 16], (img != 0) * np.uint8(255)])
                 sheet[d * 24 : d * 24 + 24, u.slot * 24 : u.slot * 24 + 24] = rgba
             # glide between squares: the game walks one square in several frames, memory jumps at once
-            goal = np.array([u.x + 0.5, self.world.stand(u.x, u.y), u.y + 0.5]) + self.base
+            goal = np.array([u.x + 0.5, self.stand(u.x, u.y), u.y + 0.5]) + self.base
             if u.drift != (0, 0):
                 goal += (u.drift[0], 0, u.drift[1])
                 goal[1] = self.ground(goal[0], goal[2])
@@ -324,7 +324,7 @@ class Scene:
                 x, y = u.walked
                 i, j = int(np.floor(x)), int(np.floor(y))
                 rise = max(x - i, y - j)
-                high = [self.world.stand(*q) for q in ((i, j), (i + (x > i), j + (y > j)))]
+                high = [self.stand(*q) for q in ((i, j), (i + (x > i), j + (y > j)))]
                 self.shown[u.slot] = np.array([x + 0.5, high[0] + (high[1] - high[0]) * rise, y + 0.5]) + self.base
                 continue
             at = self.shown.get(u.slot, goal)
@@ -442,10 +442,14 @@ class Scene:
         u = next((u for u in self.bt.units if (u.x, u.y) == tuple(c)), None)
         if u is not None and u.slot in self.shown:
             return np.array(self.shown[u.slot], float)
-        return np.array([c[0] + 0.5, self.world.stand(*c), c[1] + 0.5]) + self.base
+        return np.array([c[0] + 0.5, self.stand(*c), c[1] + 0.5]) + self.base
 
     def glides(self):
         return True
+
+    def stand(self, x, y):
+        """How high somebody on this square of the map stands."""
+        return self.world.stand(x, y)
 
     def ground(self, x, z):
         if not (0 <= x < W and 0 <= z < H):
@@ -544,7 +548,7 @@ class Scene:
             self.draw_water({k: v for k, v in common.items() if k != "art"})
         if self.bt.cursor_visible and self.rd._l(L["VINT_CONTEXTUAL_FUNCTION_ADDRESS"]) == 0x9A8A:
             x, z = self.bt.cursor
-            y = self.world.stand(x, z) + 0.05
+            y = self.stand(x, z) + 0.05
             x, z = x + self.base[0], z + self.base[2]
             q = lambda a, b: (x + a, y, z + b, 0, 1, 0, a, b)
             self.m_cursor.set([q(0, 0), q(0, 1), q(1, 1), q(0, 0), q(1, 1), q(1, 0)])

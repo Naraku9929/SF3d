@@ -18,6 +18,10 @@ FS_TOWN = FS_WORLD.replace("uniform float water_on;", "uniform float water_on, s
     "if(water_on>0.5 && P.y<-0.95){ float w=smoothstep(-0.95,-1.3,P.y);",
     "float up=P.y-(P.x>sea_x?floor_y:0.0); if(water_on>0.5 && up<-0.1 && dot(N,N)>0.7){ float w=smoothstep(-0.1,-0.5,up);")
 assert FS_TOWN.count("sea_x") == 3
+# falling water (pools.py marks it with a very short normal): the drawing runs down, dot by dot, inside each of its squares
+assert FS_TOWN.count("c=texture(art,T).rgb;") == 1
+FS_TOWN = FS_TOWN.replace("c=texture(art,T).rgb;", """c; { vec2 t=T; if(dot(N,N)<0.15){ float n=float(textureSize(art,0).y)/24.0, v=T.y*n;
+    t.y=(floor(v)+fract(v-floor(time*36.0)/24.0))/n; } c=textureGrad(art,t,dFdx(T),dFdy(T)).rgb; }""")
 # walls between the camera and Max open up around him, with a dotted edge
 FS_TOWN = FS_TOWN.replace("void main(){", """void main(){
   if(cut>0.02 && P.y>0.12){ vec3 u=hero-eye; float L=length(u); u/=L; float t=dot(P-eye,u), r=length(P-eye-u*t)*L/max(t,0.1);
@@ -170,6 +174,11 @@ class Part:
         self.trees, self.lit = np.asarray(trees, np.float32).reshape(-1, 3) + self.at, False
         if self.name and self.name[1]:
             self.footprint()
+
+
+def parked(town, p):
+    """People the story has no use for now are kept by the game on closed squares along the edge of the map, in the sea or a wood."""
+    return p.slot > 0 and 0 <= p.x < town.width and 0 <= p.y < town.height and bool(town.a[p.y, p.x] & 0x8000) and (p.x in (0, town.width - 1) or p.y in (0, town.height - 1))
 
 
 class TownScene(Scene):
@@ -641,7 +650,7 @@ class TownScene(Scene):
             for d, img in enumerate((front, side, back, side[:, ::-1])):
                 sheet[d * 24 : d * 24 + 24, p.slot * 24 : p.slot * 24 + 24] = np.dstack([pal[img + p.pal * 16], (img != 0) * np.uint8(255)])
             here = np.array([p.px / 24 + 0.5, self._height(p, place), p.py / 24 + 0.5]) + at
-            if p.slot == 0 or not place.hidden(p.x, p.y) and not any(q.at is at and self._gone(q, here[0], here[1] + 0.3, here[2]) for q in self.now):
+            if p.slot == 0 or not parked(town, p) and not place.hidden(p.x, p.y) and not any(q.at is at and self._gone(q, here[0], here[1] + 0.3, here[2]) for q in self.now):
                 self.shown[p.slot], self.places[p.slot] = here, at
         self.t_units.set(sheet)
         me = town.people[0]
