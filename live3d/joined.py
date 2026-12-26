@@ -57,6 +57,8 @@ def outdoors(t):
     if t.number not in ISLANDS:
         for x0, y0, x1, y1 in [*storeys.ASIDE.get(t.number, ()), *(q[0] for q in storeys.ROOMS.get(t.number, ())), *(storeys.FIELDS.get(t.number, ()) if t.open else ())]:
             a[y0:y1, x0:x1], b[y0:y1, x0:x1] = storeys.FILL.get(t.number, t.a[max(0, y0 - 1), x0] if t.number in storeys.FIELDS else t.a[y0, x0] | 0x8000), 0
+    for x0, y0, x1, y1, block in storeys.PATCH.get(t.number, ()):
+        a[y0:y1, x0:x1], b[y0:y1, x0:x1] = block, 0
     for x0, y0, x1, y1 in ISLANDS.get(t.number, ()):
         a[y0:y1, x0:x1], b[y0:y1, x0:x1] = FILL[t.number], 0
     if t.number == bigtop.NUMBER:                         # the tent is kept out at sea until the game puts it up

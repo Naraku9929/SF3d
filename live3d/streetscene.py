@@ -45,12 +45,14 @@ class StreetScene(TownScene):
         tiles = unpack_tiles(bt.vram)
         base, now = rd.palettes("PALETTE_1_BASE"), rd.palettes("PALETTE_1_CURRENT")
         self.fade = float(min(1, now[:16].astype(int).sum() / max(1, base[:16].astype(int).sum())))
-        key = k, x, y, base[:16].tobytes()
+        me = next((u for u in bt.units if u.slot == 0), None)
+        room = storeys.region(k, x + me.x, y + me.y) if k == 28 and me else 0      # the cave under the mountain, which Max looks into after the fight
+        key = k, x, y, room, base[:16].tobytes()
         if key != self.key:
             self.key, self.out = key, joined.group(k) is not None
             apart = k in storeys.FIELDS or k in storeys.ROOMS and all(storeys.region(k, u, v) == 0 for u in (x, x + bt.width - 1) for v in (y, y + bt.height - 1))
-            self.region = 0 if self.out or apart else None        # a battle in the open: without the rooms drawn beside the map
-            self.fog = (0.0, 0.0, 0.0) if k in storeys.DARK else FOG
+            self.region = room if k == 28 else 0 if self.out or apart else None        # a battle in the open: without the rooms drawn beside the map
+            self.fog = (0.0, 0.0, 0.0) if storeys.dark(k, self.region) else FOG
             ox, oz = joined.offset(k) if self.out else (0, 0)
             self.base = np.array([ox + x, 0, oz + y])
             town.ram = rd.r

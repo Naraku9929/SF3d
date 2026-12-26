@@ -16,7 +16,7 @@ far = lambda src: src.replace("smoothstep(16.0,46.0,d)", "smoothstep(28.0,75.0,d
 FS_TOWN = FS_WORLD.replace("uniform float water_on;", "uniform float water_on, sea_x, cut, floor_y; uniform vec3 hero;").replace(
     "smoothstep(0.4,-2.4,P.y)", "smoothstep(0.2,-1.6,P.y-(P.x>sea_x?floor_y:0.0))").replace(
     "if(water_on>0.5 && P.y<-0.95){ float w=smoothstep(-0.95,-1.3,P.y);",
-    "float up=P.y-(P.x>sea_x?floor_y:0.0); if(water_on>0.5 && up<-0.1 && dot(N,N)>0.7){ float w=smoothstep(-0.1,-0.5,up);")
+    "float up=P.y-(P.x>sea_x?floor_y:0.0), high=length(N); if(high>1.3) up=-0.1-0.4*(high-1.5); if(water_on>0.5 && up<-0.1 && dot(N,N)>0.7){ float w=smoothstep(-0.1,-0.5,up);")
 assert FS_TOWN.count("sea_x") == 3
 # falling water (pools.py marks it with a very short normal): the drawing runs down, dot by dot, inside each of its squares
 assert FS_TOWN.count("c=texture(art,T).rgb;") == 1
@@ -99,7 +99,8 @@ class Part:
         z = WATER + p.low[y, x]
         v = [np.stack([x + a - PAD, z, y + b - PAD, 0 * z, 0 * z + 1, 0 * z, (x + a) / p.W, (y + b) / p.H], -1) for a, b in ((0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0))]
         self.wet = len(y) > 0
-        self.m_water.set(self.move(np.concatenate([np.stack(v, 1).astype(np.float32).reshape(-1, 8), getattr(p, "open_sea", np.zeros((0, 8), np.float32))])))
+        v = np.concatenate([np.stack(v, 1).astype(np.float32).reshape(-1, 8), getattr(p, "open_sea", np.zeros((0, 8), np.float32))])
+        self.m_water.set(self.move(p.hills.float(v) if hasattr(getattr(p, "hills", None), "float") else v))
 
     def look(self):
         return {k: getattr(self.place, k) for k in LOOK if k != "solid"} | {"solid": self.move(self.place.solid)}
@@ -503,6 +504,8 @@ class TownScene(Scene):
             q = self.parts[name] = self._new_part(name, place)
         t.roof = roof
         q.place.set_state(t)
+        if not name[1] and hasattr(q.place.hills, "float") and q.key is None:
+            q.sea(q.place.bank, q.place.own, True)        # now it is known how high each water lies
         q.fill(q.place.paint(t, tiles, pal), q.place.tree_picture(pal), q.planted(q.place.trees))
         q.stand_up(q.place, pal)
         q.key = key

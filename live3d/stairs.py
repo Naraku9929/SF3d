@@ -121,7 +121,7 @@ class Flight:
         brick, k = (w, 8.0, 0), STEPS
         if self.up:
             (xa, za), (xb, zb) = self.at(1 - 0.004, 0), self.at(self.run, 1)
-            mesh = carve(mesh, np.array([min(xa, xb), self.floor + 0.02, min(za, zb)]), np.array([max(xa, xb), 9.0, max(za, zb)]))
+            mesh = carve(mesh, np.array([min(xa, xb), self.floor + 0.02, min(za, zb)]), np.array([max(xa, xb), self.floor + 9.0, max(za, zb)]))
             for i in range(k):
                 u0, u1, h0, h1 = i / k * self.run, (i + 1) / k * self.run, i / k * H, (i + 1) / k * H
                 flat(u0, u1, 0, 1, h1, grey)

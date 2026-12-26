@@ -93,6 +93,10 @@ Then there is
   channels, waterfall and sea serpents of the castle hall (`pools.py`), the terraces on the roof of the school in Manarina and the round pipe
   through its floors (`terraces.py`), its machine that turns people into chickens (`changer.py`), and the machine with the egg among its consoles (`laboratory.py`). `breach.py` breaks the holes into a wall that
   the game draws as ground on top of it.
+* **Levels** (`levels.py`): terraces, cliffs and castles on a rock are drawn flat, with a row of rock below each edge and stairs in between.
+  A short table per map says how high each level lies; which squares belong to it is found by walking from one of them as far as one gets without the stairs.
+  Everything is built as if the ground were flat and then lifted by the ground below it, while rock hangs like a net from one level to the next.
+  `mounds.py` does stepped altars, `fences.py` wooden fences, `burrow.py` the cave under the mountain battle, and `camp.py` the tents, which open while Max is in one, and the caravans on their wheels.
 
 Every mesh is a plain list of triangles with position, normal and place in the texture. All pictures come from the running game, which is why
 fades, flashes and palette changes show in 3D too.

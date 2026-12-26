@@ -14,7 +14,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LOOK = ("solid", "trees", "cuts", "box", "rock", "kind", "raised", "Z0", "Z1", "arch", "tall", "clearing", "porch", "slope", "cover", "cover0", "high", "flights", "hung", "stub", "lone", "walk", "own", "fires")  # what a door changes
+LOOK = ("solid", "trees", "cuts", "box", "rock", "kind", "raised", "Z0", "Z1", "arch", "tall", "clearing", "porch", "slope", "cover", "cover0", "high", "flights", "hung", "stub", "lone", "walk", "own", "fires", "tented", "engine")  # what a door changes
 
 
 def send(f, thing):
@@ -93,7 +93,7 @@ class Builder:
         if (name, key) not in self.drawn:
             t = self._town(p.number, state)
             p.set_state(t)
-            self.drawn[name, key] = p.drawing(t, tiles, pal), {k: getattr(p, k) for k in LOOK}
+            self.drawn[name, key] = p.drawing(t, tiles, pal), {k: getattr(p, k) for k in LOOK + (("hills",) if p.number == 32 else ())}      # whose lake may run dry
             while len(self.drawn) > 14:
                 self.drawn.popitem(last=False)
         self.drawn.move_to_end((name, key))

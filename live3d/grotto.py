@@ -72,7 +72,7 @@ def clean(right, left):
                 right[y * 24 : y * 24 + 24, x * 24 : x * 24 + 24] = b if room == 2 and y > 24 else g
 
 
-def rim(kit, line, seed):
+def rim(kit, line, seed, rock=ROCK):
     """Rock along a line: a rough face, a jagged top, and its back running down into the dark."""
     P = np.array(line, float)
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(P[:, :2], axis=0).T))]
@@ -91,7 +91,7 @@ def rim(kit, line, seed):
         a = back * (np.minimum(wide, .7) + np.maximum(wide - .7, 0) * (back - .42) / .58 if k > 3 else 1) + r.uniform(0, rough * 1.6, n + 1)
         y = h * up * (1 + (r.uniform(-.14, .14, n + 1) if k > 2 else r.uniform(-.04, .04, n + 1) if k else 0))
         G.append(np.stack([x + ox * a, y - (.02 if not k else 0), z + oz * a], 1))
-    u0, v0, u1, v1 = ROCK
+    u0, v0, u1, v1 = rock
     for k in range(len(G) - 1):
         for i in range(n):
             a, b, c, d = G[k + 1][i], G[k][i], G[k][i + 1], G[k + 1][i + 1]

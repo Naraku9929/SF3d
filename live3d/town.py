@@ -5,6 +5,8 @@ Nothing here looks at the picture.
 """
 from dataclasses import dataclass, field
 import numpy as np
+
+import camp
 from sf1state import L, unpack_tiles
 
 ROOF, DOOR, BLOCKED = 0x7000, 0x0C00, 0x8000  # bits of a MAP_DATA word: sub_10C00, sub_112BA, sub_10842
@@ -107,6 +109,7 @@ class TownReader:
             else:  # sprite place on screen (sub_11092) plus the camera; the art stands 8 pixels above its square
                 px, py = rx - 0x70C - 128 + self.cam[0], ry - 0x710 - 128 + self.cam[1] + 8
             people.append(Person(i, int(e[0]), int(e[1]), px, py, FACING[e[2] >> 3 & 3], int(e[3] & 15), int(e[2] >> 5 & 3), int(e[9] >> 5 & 1), shown))
+        roof |= camp.inside(b("byte_FFF807"), people[0].x, people[0].y) if people else 0      # the same for the tents, which have no roof in the game
         return Town(b("byte_FFF807"), W, H, a, bb, roof, people, v, r)
 
     def _match(self, a, b, roof, v, x0, y0, col, row):

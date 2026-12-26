@@ -6,19 +6,26 @@ how something looks; where people stand comes from memory alone.
 """
 import numpy as np
 import abbey
+import armchair
 import belfry
 import breach
+import burrow
+import camp
 import changer
 import circus
 import classroom
 import bigtop
 import furniture
 import grotto
+import fences
 import harbour
 import hillside
 import stern
 import laboratory
+import levels
+import mounds
 import pools
+import propellers
 import terraces
 import rounds
 import sanctum
@@ -120,7 +127,11 @@ COUNTERS = {
 # the squares whose walls go up with them (left, top, right, bottom), and the steps (column, first and last row, top one first).
 LIFTS = {0: (0.75, [(10, 5, 31, 10), (23, 8, 27, 15)], [(9, 3, 31, 14), (14, 14, 28, 19)], [(15, 10, 11), (21, 10, 11), (29, 10, 11)]),
          13: (statues.HIGH, [(7, 4, 13, 14), (8, 14, 11, 15), (38, 2, 49, 15), (28, 45, 34, 50), (32, 50, 33, 51)],
-             [(6, 3, 11, 8), (6, 7, 14, 15), (38, 2, 49, 15), (27, 44, 35, 50)], [(9, 15, 16), (43, 15, 18), (32, 51, 52)])}      # the study of Otrant, the small room behind it, the chamber of water, the room with the red carpet upstairs
+             [(6, 3, 11, 8), (6, 7, 14, 15), (38, 2, 49, 15), (27, 44, 35, 50)], [(9, 15, 16), (43, 15, 18), (32, 51, 52)]),
+         14: (1.0, [(31, 3, 37, 11)], [(30, 3, 38, 11)], [(34, 11, 12)]), 32: (1.2, [(6, 1, 15, 8)], [(5, 1, 16, 7)], [(6, 7, 8), (10, 7, 8), (14, 7, 8)]),
+         34: (1.2, [(41, 19, 44, 24)], [(40, 19, 45, 25)], [(42, 24, 26)]),
+         9: camp.lifts(9), 10: camp.lifts(10),
+         33: (1.4, [(21, 5, 31, 9), (21, 9, 24, 14), (29, 9, 31, 18), (31, 11, 42, 17), (31, 17, 32, 18), (31, 3, 42, 11)], [(30, 3, 43, 12)], [(38, 16, 18)])}      # the study of Otrant, the small room behind it, the chamber of water, the room with the red carpet upstairs
 THRONES = {0: (17, 12, True), 7: (12, 9, True), 14: (33, 4, False)}        # left, top; has it a table on either side
 ALTARS = {2: (14, 5, True), 3: (14, 5, True), 14: (31, 33, False), 4: (32, 15, False), 6: (10, 8, False)}       # the desk of a priest: its square; does it stand on steps
 ON_CARPET = (4, 6)                                       # there it stands free, on a carpet
@@ -138,7 +149,7 @@ POSTS = {27: (ids("298 299 29a 29b 29c 29d 29e 29f 2a0 2a1 2cb 2cc 2cd 2fb 2fc 2
 BRICKS = ids("298 299 29a 29b 29c 29d 29e 2a3 2a4 2a5 2aa 2ae 2b0 2b4 2b6 2ba 2bd 2be 2bf 2c5 2cb 2d5 2d9 2da 2e0 2e1 2e8 303 304 326 327 328 339 33a 33b 33c 33d 33e 342 2ac 2af")
 VAULTS = {16: (5, 0x188), 17: (5, 0x2A7)}                                  # halls with nothing but black outside: a black picture, and their floor
 SCRAPS = {16: [(26, 15, 30, 29)], 17: [(13, 0, 16, 5)]}  # spare pieces drawn beside a place, for doors that open
-LENT = {(4, 11, 23): 0x2C1, **terraces.PIECES, **laboratory.PIECES, **statues.PIECES, **classroom.PIECES, **sanctum.PIECES, (13, *changer.SHELL): changer.WALL[1]}                               # half hidden in the picture: drawn like another of its kind
+LENT = {(4, 11, 23): 0x2C1, **terraces.PIECES, **laboratory.PIECES, **statues.PIECES, **classroom.PIECES, **sanctum.PIECES, **propellers.PIECES, (13, *changer.SHELL): changer.WALL[1]}                               # half hidden in the picture: drawn like another of its kind
 FLAT = {38: [(18, 9)]}                                    # an anchor lying on the floor
 BARE = {37: 0x2D3}                                       # the plain floor, where it is not simply the nearest
 PLAIN_SIDES = (0, 5, 12, 15, 11, 38, 26, 27, 28)         # castles, tents and caves, whose sides are drawn otherwise
@@ -229,6 +240,8 @@ def marked(town):
     from dataclasses import replace
     if town.number == terraces.PLACE[0]:                  # and the pipe of map 13 is built, not drawn
         return replace(town, a=sanctum.marked(terraces.without_pipe(town.a).copy()))
+    if town.number == propellers.NUMBER:                  # nor is the engine on a table of map 7
+        return replace(town, a=propellers.bare(town.a.copy()))
     if town.number != 17:
         return town
     return replace(town, a=np.where(np.isin(town.a & 0x3FF, BRICKS), town.a | 0x8000, town.a).astype(town.a.dtype))
@@ -237,6 +250,8 @@ def marked(town):
 class Place:
     """One map. `set_state` is called again when a door opens or a roof lifts."""
 
+    engine = False                                        # does it stand on its table? (propellers.py)
+    tented = 0                                            # in which tent of the camp is Max? (camp.py)
     tent = False                                          # is the circus tent up? (map 6)
     hills = None                                          # the side of a mountain, if the map lies on one (hillside.py)
     room = 0                                              # which room beside the map this is, if any (see storeys.py)
@@ -318,8 +333,12 @@ class Place:
                 self.refloor[y : y + 2, x - 1 : x + 2] = True
                 self.counter[y + 1, x - 1 : x + 2] = self.counter[y, x] = True
                 self.grey[y, [x - 1, x + 1]] = False
+        mounds.mark(self.number, self.counter, self.refloor)
+        mounds.ground(self, PAD)
         if not self.room:
             breach.mark(self.number, self.counter, self.refloor)
+            fences.mark(self.number, self.counter, self.refloor)
+            camp.mark(self.number, self.counter, self.refloor)
             if self.number == abbey.NUMBER:
                 abbey.mark(self.counter, self.refloor, *(m[PAD:-PAD, PAD:-PAD] for m in (self.hole, self.lift)))
         self.grey &= ~self.counter
@@ -351,11 +370,12 @@ class Place:
         self.black = np.zeros(n.shape, bool)
         if self.number in CAVES:
             self.black = ((town.a & 0x8000) != 0) & (np.isin(plain, (0, 14)).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) > 0.6)
-        if self.number in WOODS and self.number not in storeys.DARK:
+        if self.number in WOODS and self.number not in storeys.DARK and self.number not in SKY:
             kind[(n == 5) & (kind != WATERY)] = TREE
             leaves = np.setdiff1d(np.unique(self._block(5)), (3,))          # whole woods, drawn without a gap between the trees
             share = lambda c: np.isin(plain, c).reshape(self.h, SQ, self.w, SQ).mean((1, 3))
-            kind[(share(leaves) + share(3) > 0.97) & (share(leaves) > 0.5) & (share(np.setdiff1d(leaves, (0, 14))) > 0.25) & (kind != WATERY) & ((town.a & 0x8C00) == 0x8000) & ~self.grey] = TREE
+            chest = self.number == 32 and n == 0x2D5      # a green cupboard is none
+            kind[~(chest) & (share(leaves) + share(3) > 0.97) & (share(leaves) > 0.5) & (share(np.setdiff1d(leaves, (0, 14))) > 0.25) & (kind != WATERY) & ((town.a & 0x8C00) == 0x8000) & ~self.grey] = TREE
         if self.number in RELIEF:
             rock = draw_words(reader_words(np.array([[RELIEF[self.number]]], np.uint16), np.zeros((1, 1), np.uint16), 0), tiles)
             kind[(np.isin(plain, np.unique(rock)).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) > 0.6) & (kind != WATERY)] = ROCK
@@ -370,6 +390,10 @@ class Place:
             kind[self.soft & (wet > 0.02) & (self.number not in DRY_MAPS)] = WATERY
         if self.number == harbour.NUMBER and not room:
             harbour.mark(kind, self.grey)
+        if self.number == armchair.NUMBER:
+            armchair.mark(self, kind)
+        if self.number == propellers.NUMBER:
+            propellers.mark(self, kind)
         self.pitch = np.isin(plain, (0, 14)).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) > 0.97     # nothing drawn at all
         self._blanks(kind, plain, town.a, room)
         self._cuts(n, tiles)
@@ -397,6 +421,9 @@ class Place:
         self.seats = {(x, y): rounds.SHAPES[name]["rings"][0][2] for name, x, y in self.rounds if name.startswith("stool") and not blocked[y, x]}
         if self.number == changer.PLACE[0]:
             self.seats.update(changer.SEATS)
+        if self.number == armchair.NUMBER:
+            self.seats.update(armchair.SEATS)
+        self.seats.update(mounds.seats(self.number))
         if self.number == circus.HALL:
             self.seats.update(circus.SEATS)
         if self.number == shrine.PLACE[0]:
@@ -454,6 +481,9 @@ class Place:
             wood[24 + PAD :, : 3 + PAD] = True            # and the hills on the horizon above it
             self.hills = hillside.Hills(n, here == WATERY, wood, PAD)
             self.hole = self.hills.here
+        elif self.number in levels.MAPS and not room:
+            self.hills = levels.Levels(self.number, PAD, ground, plain)
+            self.hills.dry(self.bank)
         self.key = None
 
     def _furniture(self, town, plain):
@@ -469,6 +499,8 @@ class Place:
             if k == self.number:
                 self.kept[x, y] = len(self.kept)
         self.plaster = furniture.plaster(self, plain, blocked, self.behind, floor)
+        if self.number == armchair.NUMBER:
+            armchair.keep(self)
 
     def kept_at(self, k):
         """Where in the texture the drawing of a square is kept that lost it to a plain wall."""
@@ -630,13 +662,17 @@ class Place:
             grotto.dry(self, PAD)
         if self.number == harbour.NUMBER and not self.room:
             harbour.sea(self.wet, PAD)
+        if self.number == armchair.NUMBER:
+            armchair.dry(self.wet, PAD)
         if self.number in SHIPS:
             ship.sea(self.number, self.wet, PAD)
         small = self.wet.reshape(self.H * 4, 6, self.W * 4, 6).mean((1, 3))
         self.bank = np.clip((soften(small, 1) - 0.35) / 0.5, 0, 1)  # 4 samples per square: 0 dry, 1 full depth
         self.low = np.zeros((self.H, self.W), np.float32)
         self.banks = self.bank                            # how the ground falls away; the pools of the castle have sides of their own
-        if self.hole.any() and self.number not in (abbey.NUMBER, *SHIPS):
+        if self.number in mounds.MOUNDS:
+            pass
+        elif self.hole.any() and self.number not in (abbey.NUMBER, *SHIPS):
             self.bank = (pools if self.number == pools.NUMBER else sanctum).water(self, PAD)
             if self.number == grotto.NUMBER:
                 grotto.water(self, PAD)
@@ -660,6 +696,8 @@ class Place:
     def set_state(self, town):
         """Works out what stands up right now, then the mesh."""
         self.parting = sanctum.parted(town.a) if self.number == sanctum.PLACE[0] else 0
+        self.engine = self.number == propellers.NUMBER and int(town.a[5, 61]) & 0x3FF == propellers.ENGINE[61, 5][0]
+        self.tented = town.roof & 15                      # the tent Max is in
         town = marked(town)
         cover = self.now_cover(town)
         self.cover0 = cover
@@ -812,6 +850,8 @@ class Place:
             self._apart()
         if self.number == grotto.NUMBER and self.room in grotto.ALL:
             grotto.ground(self, PAD)
+        if (self.number, self.room) == burrow.PLACE:
+            burrow.ground(self, PAD)
         if (self.number, self.room) == belfry.PLACE:      # built by belfry.py; only the floor is the map's
             for m in (self.raised, self.cover, self.lone, self.stub, self.hung, self.leaf):
                 m[...] = False
@@ -838,7 +878,7 @@ class Place:
         self.cuts = []                                    # where each stands, and which picture; people step in front of those they can walk to
         if self.standing.any():
             free = (town.a & 0x8000) == 0
-            self.cuts = [((x + 0.5, float(self.lift[y + PAD, x + PAD]), y + (0.3 if free[y, x] else 0.95)), self.cut_ids.index(town.a[y, x] & 0x3FF)) for y, x in np.argwhere(self.standing & ~cover)]
+            self.cuts = [((x + 0.5, float(self.lift[y + PAD, x + PAD]) + self.soil(x + .5, y + .5), y + (0.3 if free[y, x] else 0.95)), self.cut_ids.index(town.a[y, x] & 0x3FF)) for y, x in np.argwhere(self.standing & ~cover)]
         self.extra = []
 
     def _apart(self):
@@ -958,6 +998,13 @@ class Place:
             if p.kind == "crate" and len(p.top) > 1 and not town.a[p.top[0][0], p.x] & 0x8000:
                 seen = at(self.art_now, p.top[0][0], p.x)[: p.top[0][1] - 1]
                 at(right, p.top[0][0], p.x)[:] = np.bincount(seen.ravel()).argmax()
+        if self.number == propellers.NUMBER:
+            propellers.floor(right, self.art_now)
+        if self.number == 6 and not self.room:            # boards under the stools before the stage, not its carpet
+            at(right, 28, 13)[:] = at(right, 28, 12)
+        if self.number == 33 and not self.room:           # the flat roof runs on to its parapet
+            for x in range(21, 31):
+                at(right, 6, x)[:8] = at(right, 7, 27)[:8]
         if self.tent:                                     # grass under the fence and round the yard
             x0, y0, x1, y1 = bigtop.YARD
             for y, x in np.argwhere(bigtop.rails(self.base.shape) | self.refloor | self.turned):
@@ -1213,6 +1260,7 @@ class Place:
             pick[24:28, [6, 10]] = OUT                       # under the columns beside the porch
         if self.number in (2, 3, 32, 40):                 # plain ground under palms and dead trees, not the water or paving beside them
             pick[self.standing] = STANDING[self.number][1][0]
+        camp.grass(self.number, pick)
         pick[pick < 0] = np.where(inside[pick < 0], IN, OUT)
         art = {int(k): block(int(k)) for k in np.unique(pick[need])}
         for y, x in np.argwhere(need):
@@ -1329,7 +1377,7 @@ class Place:
                 continue
             around = {d: (j + d[1], i + d[0]) for d in (stairs.E, stairs.W, stairs.N)}
             d = stairs.direction(up, side, {k: bool(self.raised[q]) for k, q in around.items()}, {k: not self.walk[q] for k, q in around.items()}, bool(getattr(self, "fronts", self.hung)[around[stairs.N]]))
-            self.flights.append(stairs.Flight(x, y, up, d, self.high if up else 1.9, float(self.lift[y + PAD, x + PAD]) if self.number == 13 and not self.room else 0.0))
+            self.flights.append(stairs.Flight(x, y, up, d, self.high if up else 1.9, float(self.lift[y + PAD, x + PAD]) if self.number in (13, 34) and not self.room else self.soil(x + .5, y + .5)))
             self.flights[-1].bare = storeys.linked(self.number, x, y)     # the floor it leads to is there: no made-up doorway
             self.well[j, i] = not up
 
@@ -1359,11 +1407,14 @@ class Place:
         t = [self.uv(np.where(self.built[m], 2 * self.w + 0.5, self.sx[m] + self.w + e + cx * (1 - 2 * e)),
                      np.where(self.built[m], 11.5, self.sy[m] + e + cy * (1 - 2 * e))) for cx, cy in C4]
         isrock = self.kind[m] == ROCK
-        short = (self.number not in (circus.HALL, 13, abbey.NUMBER, *SHIPS)) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
+        short = (self.number not in (circus.HALL, 13, 32, 33, abbey.NUMBER, *SHIPS)) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
         for u, v0, _ in self.steps:
             short &= x != u + PAD
         p = np.stack([np.stack([x + cx - PAD, self.rock[y + cy, x + cx] * isrock + self.lift[y, x], y + np.where(short, 0.4, 1.0) * cy - PAD], -1) for cx, cy in C4], 1).astype(np.float32)
         parts.append(self._facing(p, np.stack(t, 1)))
+        if self.number == 33 and (self.lift[y, x] > 0).any():     # what one sees through the doors under the flat roof
+            up = self.lift[y, x] > 0
+            parts.append(self._facing(p[up] - np.float32([0, LIFTS[33][0], 0]), np.stack(t, 1)[up]))
         if short.any():                                   # and the lower ground runs on to the foot of that wall
             v, u = y[short], x[short]
             q = [np.stack([u + cx - PAD, 0.0 * u, v + 0.4 + 0.6 * cy - PAD], -1) for cx, cy in C4]
@@ -1399,12 +1450,15 @@ class Place:
             parts += self._seams()
         if (self.number, self.room) == MACHINES:
             parts += self._machines()
-        parts += self._boxes(foot)
+        parts = camp.trim(self, parts) + self._boxes(foot) + camp.build(self, PAD, getattr(self, "high", 0))
         parts += self._steps()
         if (self.number, self.room) in storeys.CROWNS:
             parts += self._crown(*storeys.CROWNS[self.number, self.room])
         if self.number in THRONES:
-            parts += self._throne(*THRONES[self.number])
+            seat = self._throne(*THRONES[self.number])
+            for v in seat:
+                v.reshape(-1, 8)[:, 1] += self.lift[THRONES[self.number][1] + 1 + PAD, THRONES[self.number][0] + 1 + PAD]
+            parts += seat
         if self.number in ALTARS:
             parts += self._altar(*ALTARS[self.number])
         if self.number in HILL and not self.room:
@@ -1444,6 +1498,8 @@ class Place:
             parts += sanctum.build(self, self.parting)
         if self.number == grotto.NUMBER and self.room in grotto.ALL:
             parts += grotto.build(self)
+        if (self.number, self.room) == burrow.PLACE:
+            parts += burrow.build(self)
         if (self.number, self.room) == changer.PLACE:
             parts += changer.build(self)
         if (self.number, self.room) == shrine.PLACE:
@@ -1461,8 +1517,14 @@ class Place:
             p = np.array([[(X, .6, Z + .38), (X, .6, Z + .5), (X + 1, .6, Z + .5), (X + 1, .6, Z + .38)]], np.float32)
             t = np.array([[self.uv(np.float32(s + a_), np.float32(q + b_)) for a_, b_ in ((.02, .2), (.02, .25), (.98, .25), (.98, .2))]])
             parts.append(quads(p, np.array([[0, 1, 0]], np.float32), t))
+        parts += fences.build(self, PAD)
         if self.hills:
             parts = self.hills.lift(parts) + self.hills.build(self)
+        if self.number == armchair.NUMBER:
+            parts += armchair.build(self, PAD)
+        if self.number == propellers.NUMBER:
+            parts += propellers.build(self, PAD) + propellers.engine(self, PAD)
+        parts += mounds.build(self, PAD)
         self.solid = np.concatenate(parts)
         for f in getattr(self, "flights", ()):
             self.solid = f.build(self, self.solid)
@@ -1509,6 +1571,8 @@ class Place:
         south = ~R[np.minimum(y + 1, self.H - 1), x]
         rows = np.where(south, self.rows[y, x], 0)
         shift = np.full(len(y), SHIFT)
+        if self.number == 33:                             # the parapet at the back of the flat roof stays where it is drawn: one walks right behind it
+            shift[y == 5 + PAD] = .42
         room = np.zeros(len(y), int)                      # squares below that nobody can stand on
         open_ = south.copy()
         for k in range(1, 4):
@@ -2477,18 +2541,21 @@ class Place:
         return y < float(self.box[j, i] + self.lift[j, i]) and self.box[j, i] > 1.2
 
     def stand(self, x, y):
-        if self.hills:
-            return self.hills.stand(x, y) + self.seats.get((x, y), 0.0)
         for f in self.flights:
             if (f.x, f.y) == (x, y):
                 return f.middle()
+        base = 0.0
+        if self.hills:
+            base = self.hills.stand(x, y)
+            if self.number not in LIFTS:
+                return base + self.seats.get((x, y), 0.0)
         if self.number in RELIEF and 0 <= y < self.h and 0 <= x < self.w and self.kind[y + PAD, x + PAD] == ROCK:
             return float(self.rock[y + PAD : y + PAD + 2, x + PAD : x + PAD + 2].mean())
         for u, v0, v1 in self.steps:
             if x == u and v0 <= y <= v1:
-                return LIFTS[self.number][0] * (v1 - y + 0.5) / (v1 - v0 + 1)
-        return float(self.lift[y + PAD, x + PAD]) + self.seats.get((x, y), 0.0) if 0 <= y < self.h and 0 <= x < self.w else 0.0
+                return base + LIFTS[self.number][0] * (v1 - y + 0.5) / (v1 - v0 + 1)
+        return base + float(self.lift[y + PAD, x + PAD]) + self.seats.get((x, y), 0.0) if 0 <= y < self.h and 0 <= x < self.w else 0.0
 
     def hidden(self, x, y):
         """Under a closed roof."""
-        return bool(0 <= y < self.h and 0 <= x < self.w and self.cover0[y, x])
+        return bool(0 <= y < self.h and 0 <= x < self.w and self.cover0[y, x]) or (lambda i: i > 0 and i != self.tented)(0 if self.room else camp.inside(self.number, x, y))

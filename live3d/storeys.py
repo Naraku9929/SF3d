@@ -5,6 +5,7 @@ teleports (table_MapTeleports, sf1-03) says which staircase or door leads where.
 floors, so each room here is hung on the room below, above or before it by that one square.
 """
 import hillside
+import levels
 import joined
 import stairs
 
@@ -29,6 +30,7 @@ ROOMS = {
          ((57, 49, 64, 58), 6, (62, 42), (61, 52), UP), ((0, 37, 25, 58), 7, (60, 52), (17, 40), UP)],
     14: [((54, 1, 62, 10), 0, (27, 6), (58, 7), DOOR), ((54, 14, 62, 22), 1, (56, 4), (56, 17), UP), ((54, 23, 62, 31), 2, (59, 18), (59, 27), UP),
          ((54, 33, 62, 41), 3, (56, 26), (56, 35), UP)],
+    28: [((0, 30, 24, 42), 0, (10, 22), (7, 41), DOOR)],
     29: [((64, 2, 76, 22), 0, (31, 9), (68, 5), DOWN), ((78, 2, 89, 22), 0, (31, 9), (82, 5), DOWN), ((62, 27, 80, 35), 0, (36, 28), (67, 30), UP)],
     31: [((0, 2, 8, 14), 0, (25, 18), (1, 11), DOWN), ((0, 18, 6, 34), 0, (40, 14), (3, 31), DOWN), ((46, 44, 59, 54), 0, (16, 26), (48, 52), DOWN)],
     32: [((51, 42, 58, 49), 0, (30, 47), (55, 45), DOWN)],
@@ -42,8 +44,8 @@ ROOMS[3] = ROOMS[2]
 # what else is drawn beside the real place (left, top, right, bottom), and the block to lay there instead: forest, where that is what surrounds it
 ASIDE = {29: [(70, 31, 74, 36), (75, 37, 81, 40), (85, 23, 89, 28)], 31: [(0, 0, 10, 54), (16, 0, 18, 2), (56, 6, 60, 10)],
          7: [(42, 0, 78, 44)], 8: [(24, 0, 37, 51)], 13: [(35, 0, 68, 35), (0, 35, 68, 59)], 14: [(51, 0, 65, 45)], 33: [(0, 36, 38, 38), (0, 38, 57, 56)], 36: [(33, 0, 52, 65)]}
-FIELDS = {28: [(0, 30, 24, 42)], 41: [(0, 37, 29, 49)]}    # the same, but only where the map is a battlefield
-FILL = {29: 0x8004, 31: 0x8004, 8: 0x8036, 13: 0x8036, 14: 0x8036, 41: 0x0006}
+FIELDS = {41: [(0, 37, 29, 49)]}    # the same, but only where the map is a battlefield
+FILL = {28: 0x8034, 29: 0x8004, 31: 0x8004, 8: 0x8036, 13: 0x8036, 14: 0x8036, 41: 0x0006}
 WALLS = {(0, 4): 0.75, (14, 4): 0.75}                   # rooms with walls of another height: the open tops of the towers
 TOPS = {0: 4, 7: hillside.HOUSE, 14: 4}                                    # a tower's top, which can be seen from outside; the rooms below it are inside the tower
 SPIRES = {8: ((2, 3, 4), 0x1000)}                        # towers whose floors are all seen from outside, unless Max is under this roof, which they stand on
@@ -51,7 +53,9 @@ SPIRES = {8: ((2, 3, 4), 0x1000)}                        # towers whose floors a
 CROWNS = {(0, 4): ((54, 36, 58, 40), (52.7, 35.5, 59.3, 41.3), (53, 36.33, 59, 41)), (14, 4): ((56, 35, 60, 38), (54.7, 34.0, 61.3, 39.3), (55, 34.33, 61, 39))}
 RAISED = {(13, 8): 2.6, (7, 2): hillside.ABOVE}                                 # higher than one plain floor up: the terraces above the roof of the school (terraces.py)
 OUTSIDE = ((13, 8), (7, 2))                                    # up there the rooms below are under the roof
-BURIED = {4: (1, 2), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
+BURIED = {4: (1, 2), 28: (1,), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
+# corners of a map left black, and the block to lay there instead
+PATCH = {36: [(22, 47, 33, 49, 0x8315), (19, 49, 33, 55, 0x8315), (19, 55, 33, 65, 0x8002)]}
 DARK = (11, 15, 16, 17, 26, 27, 34, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
 INSIDE = {0: (1, 2, 3, 4, 5), 7: (1, 2, 3, 4, 5, 6, 7, 8, 9), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
 
@@ -86,6 +90,8 @@ def offset(number, r):
     lift = 0.0
     if not parent and number == hillside.NUMBER:
         lift = hillside.CAVES[px, py]
+    if not parent:
+        lift += levels.height(number, px, py)
     if not parent and number in LIFTS:
         lift = LIFTS[number][0] * any(x0 <= px < x1 and y0 <= py < y1 for x0, y0, x1, y1 in LIFTS[number][1])
     d = way(number, r)
