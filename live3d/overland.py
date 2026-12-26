@@ -46,6 +46,8 @@ class Overland:
             words = atlas.words(k)(a[:h, :w], b[:h, :w] * 0, 0)
             self.pics[k], self.kinds[k] = (draw_words(words, atlas.tiles(k)) & 15).astype(np.uint8), None
             self.kinds[k] = self.edge(t, self.pics[k])
+        self.first = self.pics[19].copy()                 # as in the ROM, for the palisade
+        self.stakes = sorted(set(np.unique(self.first[30 * SQ : 31 * SQ, 26 * SQ : 27 * SQ]).tolist()) - {0, 1, 5, 6})
         self.art = {}
         k, x, y = GRASS
         self.art[PLAIN] = self.pics[k][y * SQ : (y + 1) * SQ, x * SQ : (x + 1) * SQ]

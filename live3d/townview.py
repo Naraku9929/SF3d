@@ -18,6 +18,7 @@ import pools
 import terraces
 import rounds
 import sanctum
+import ship
 import shrine
 import statues
 import stairs
@@ -114,7 +115,8 @@ COUNTERS = {
 # Rooms that lie higher than the ground beside them, with steps up to their doors: how much higher, the squares of their floors,
 # the squares whose walls go up with them (left, top, right, bottom), and the steps (column, first and last row, top one first).
 LIFTS = {0: (0.75, [(10, 5, 31, 10), (23, 8, 27, 15)], [(9, 3, 31, 14), (14, 14, 28, 19)], [(15, 10, 11), (21, 10, 11), (29, 10, 11)]),
-         13: (statues.HIGH, [(7, 4, 13, 14), (8, 14, 11, 15), (38, 2, 49, 15)], [(6, 3, 11, 8), (6, 7, 14, 15), (38, 2, 49, 15)], [(9, 15, 16), (43, 15, 18)])}      # the study of Otrant, the small room behind it, the chamber of water
+         13: (statues.HIGH, [(7, 4, 13, 14), (8, 14, 11, 15), (38, 2, 49, 15), (28, 45, 34, 50), (32, 50, 33, 51)],
+             [(6, 3, 11, 8), (6, 7, 14, 15), (38, 2, 49, 15), (27, 44, 35, 50)], [(9, 15, 16), (43, 15, 18), (32, 51, 52)])}      # the study of Otrant, the small room behind it, the chamber of water, the room with the red carpet upstairs
 THRONES = {0: (17, 12, True), 7: (12, 9, True), 14: (33, 4, False)}        # left, top; has it a table on either side
 ALTARS = {2: (14, 5, True), 3: (14, 5, True), 14: (31, 33, False), 4: (32, 15, False), 6: (10, 8, False)}       # the desk of a priest: its square; does it stand on steps
 ON_CARPET = (4, 6)                                       # there it stands free, on a carpet
@@ -262,6 +264,9 @@ class Place:
                 classroom.mark(m)
                 sanctum.mark(m)
                 grotto.mark(m)
+        if self.number in SHIPS:                          # the rowing boat and the rail of the bow, built by ship.py
+            for m in (self.counter, self.refloor):
+                ship.mark(self.number, m)
         self._furniture(town, plain)
         self.tent = self.number == bigtop.NUMBER and bigtop.up(n)
         if self.tent:                                     # the circus tent, built by bigtop.py
@@ -589,6 +594,8 @@ class Place:
             sanctum.dry(self, PAD)
         if self.number == grotto.NUMBER and self.room in grotto.ALL:
             grotto.dry(self, PAD)
+        if self.number in SHIPS:
+            ship.sea(self.number, self.wet, PAD)
         small = self.wet.reshape(self.H * 4, 6, self.W * 4, 6).mean((1, 3))
         self.bank = np.clip((soften(small, 1) - 0.35) / 0.5, 0, 1)  # 4 samples per square: 0 dry, 1 full depth
         self.low = np.zeros((self.H, self.W), np.float32)
@@ -885,6 +892,8 @@ class Place:
         if self.number == changer.PLACE[0]:
             laboratory.clean(right)
         self._sweep(town, right)
+        if self.number in SHIPS:
+            ship.clean(self, self.art_now, right)
         if self.number == 13:
             statues.clean(right)
             grotto.clean(right, left)
@@ -1369,6 +1378,8 @@ class Place:
             parts = terraces.build(self, town)
         elif self.number == terraces.PLACE[0] and self.room in terraces.PIPE:
             parts += terraces.pipe(self, PAD)
+        if self.number in SHIPS:
+            parts += ship.build(self)
         if self.number == 13:
             parts += classroom.build(self, PAD)
         if self.number == 13 and not self.room:
@@ -1453,13 +1464,14 @@ class Place:
         at = np.full((3, self.H, self.W), np.nan)
         at[0, y, x], at[1, y, x], at[2, y, x] = z0, z1, 1.0 * flat
         stuck = flat & south
-        for _ in range(6):
-            for d in (1, -1):
-                nx = np.clip(x + d, 0, self.W - 1)
-                take = stuck & (at[2, y, nx] == 0) & south
-                z0, z1 = np.where(take, at[0, y, nx], z0), np.where(take, at[1, y, nx], z1)
-                stuck = stuck & ~take
-                at[0, y, x], at[1, y, x], at[2, y, x] = z0, z1, np.where(take, 0, at[2, y, x])
+        front = np.zeros((self.H, self.W), bool)
+        front[y, x] = south
+        for k, d in [(k, d) for k in (0, 0, 0, 1, 1, 1, 1, 1, 1) for d in (1, -1)]:      # the front it is in, before a wall that runs up to it
+            nx = np.clip(x + d, 0, self.W - 1)
+            take = stuck & (at[2, y, nx] == 0) & south & (front[y, nx] | (k > 0))
+            z0, z1 = np.where(take, at[0, y, nx], z0), np.where(take, at[1, y, nx], z1)
+            stuck = stuck & ~take
+            at[0, y, x], at[1, y, x], at[2, y, x] = z0, z1, np.where(take, 0, at[2, y, x])
         self._feet(y, x, south, rows, z0, z1)
         self.closed, self.sides = blobs(self.cover & ~self.flat), None
         # a doorway: people can stand where this piece now is, so it becomes a lintel over their heads

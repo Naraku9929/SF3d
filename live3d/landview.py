@@ -9,7 +9,8 @@ import time
 import numpy as np
 import castle
 import gl
-from overland import AT, BOXES, CUTS, FOREST, GRASS, HILL, MOUNTAIN, NX, NY, SEA, STEP, X0, Y0, Overland
+import palisade
+from overland import AT, BOXES, CUTS, FOREST, GRASS, HILL, MOUNTAIN, PLAIN, NX, NY, SEA, STEP, X0, Y0, Overland
 from scene import FS_SPRITE, VS_SPRITE, Scene
 from sf1state import draw_words, unpack_tiles
 from townscene import CELL, COMMON, FS_RIPPLE, FS_TOWN, VS, Part, TownScene
@@ -28,6 +29,9 @@ class Tract(Place):
         self.h = self.w = STEP
         self.H = self.W = STEP + 2 * PAD
         t, img = land.window(i * STEP - PAD, j * STEP - PAD, self.W, self.H)
+        self.stakes, self.stake_art = palisade.here(land, self), palisade.wood(land)
+        for _, (x, y) in self.stakes:                     # they stand on level grass
+            t[y + PAD, x + PAD] = PLAIN
         self.img = img[PAD * SQ : -PAD * SQ, PAD * SQ : -PAD * SQ]
         self.sx, self.sy = np.meshgrid(np.clip(np.arange(self.W) - PAD, 0, self.w - 1), np.clip(np.arange(self.H) - PAD, 0, self.h - 1))
         self.own = np.zeros((self.H, self.W), bool)
@@ -107,7 +111,7 @@ class Tract(Place):
 
     def _boxes(self, foot):
         """The castles, the small forts and the cabin: the lower part of the drawing is the front, the upper part the top."""
-        out = []
+        out = palisade.build(self, self.stakes, lambda q: 0 <= q[0] < STEP and 0 <= q[1] < STEP, (2 * self.w, 2))
         for x, y, n, split, high, deep, cabin in self.boxes:
             if n == 2:
                 out += castle.build(self, x, y)
@@ -145,6 +149,9 @@ class Tract(Place):
         gone = np.zeros(img.shape, bool)
         for x, y, n in self.taken:
             gone[max(0, y * SQ) : max(0, (y + n) * SQ), max(0, x * SQ) : max(0, (x + n) * SQ)] = True
+        for q, (x, y) in self.stakes:
+            l, a, r, d = palisade.TAKEN[q]
+            gone[max(0, y * SQ + a) : max(0, y * SQ + d), max(0, x * SQ + l) : max(0, x * SQ + r)] = True
         gone |= self.wet[PAD * SQ : -PAD * SQ, PAD * SQ : -PAD * SQ] | K(self.terrain == SEA)
         right[gone] = self.meadow[gone]
         # banks: strips of blue left over beside the water
@@ -152,6 +159,7 @@ class Tract(Place):
         right[left_over] = self.meadow[left_over]
         extra = np.zeros((self.h * SQ, 2 * SQ), img.dtype)
         extra[: 2 * SQ] = self.fort
+        extra[2 * SQ : 3 * SQ, :SQ] = self.stake_art
         return pal[np.concatenate([img, right, extra], 1)]
 
     # what the camera and the people need
