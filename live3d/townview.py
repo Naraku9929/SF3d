@@ -862,8 +862,6 @@ class Place:
         if self.number == changer.PLACE[0]:
             laboratory.clean(right)
         self._sweep(town, right)
-        if self.number == circus.HALL:
-            circus.clean(left, right, town.a)
         if self.hole.any():
             pools.floor(self, right)
         for x, y, name in PIPES.get(self.number, ()):
@@ -911,6 +909,7 @@ class Place:
             right[m] = pick[m]
             m = K(bigtop.screens(town.a))
             right[m] = np.where(((y // SQ > 6) & (x // SQ > 8) & (x // SQ < 23)), np.tile(draw_words(one(0x26F), tiles), (self.h, self.w)), np.tile(draw_words(one(0x3E), tiles), (self.h, self.w)))[m]
+            circus.clean(left, right, town.a)
         if (self.number, self.room) == belfry.PLACE:      # boards under the walls
             x0, y0, x1, y1 = (int(v) for v in belfry.IN)
             for v in range(y0, y1):

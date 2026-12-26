@@ -101,9 +101,6 @@ SCREENS = [int(k, 16) for k in "2bc 2bd 2be 2bf 2c0 2c7 2c8 2c9 2ca 2cb 2d2 2d4 
 CLOTH = [int(k, 16) for k in "2c8 2c9 2ca 2cb 2d2 2d4 2d9 2da 2db".split()]          # the cloth below their edge
 
 
-STAGE = [(11.05, 14.95, 5.0), (8.05, 11.75, 6.0), (17.05, 20.75, 5.0), (20.05, 23.95, 6.0)]   # the screens: left, right, where drawn
-
-
 def canvas(town_a):
     """Which squares of map 15 show the canvas round the hall."""
     return ((town_a & 0x8000) != 0) & ~np.isin(town_a & 0x3FF, SCREENS + [0x26E, 0x3E])
@@ -147,19 +144,4 @@ def hall(place):
             m = place._facing(p, place.uv(q[..., 0], q[..., 1]))
             m[:, 3:6] = 0, 1, 0
             out.append(m)
-    # the screens behind the ring: as drawn, with their fronts upright
-    def face(p, t):
-        t = np.array([t], np.float32)
-        out.append(place._facing(np.array([p], np.float32), place.uv(t[..., 0], t[..., 1])))
-    for a, b, z in STAGE:
-        n, back, front, h, y = max(1, round(b - a)), z + 1.45, z + 1.95, 1.4, 5.0
-        w = (b - a) / n
-        for i in range(n):
-            x0, x1 = a + w * i, a + w * (i + 1)
-            u0, u1 = 12.02 + i % 2, 12.98 + i % 2
-            face(((x0, h, back), (x0, h, front), (x1, h, front), (x1, h, back)), ((u0, y + .1), (u0, y + .56), (u1, y + .56), (u1, y + .1)))
-            face(((x0, h, front), (x0, 0, front), (x1, 0, front), (x1, h, front)), ((u0, y + .56), (u0, y + 1.94), (u1, y + 1.94), (u1, y + .56)))
-            face(((x1, h, back), (x1, 0, back), (x0, 0, back), (x0, h, back)), ((u0, y + .62), (u0, y + 1.94), (u1, y + 1.94), (u1, y + .62)))
-        for x, (p, q) in ((a, (back, front)), (b, (front, back))):
-            face(((x, h, p), (x, 0, p), (x, 0, q), (x, h, q)), ((12.1, y + .62), (12.1, y + 1.94), (12.6, y + 1.94), (12.6, y + .62)))
     return out
