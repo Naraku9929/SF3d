@@ -5,6 +5,7 @@ stores no heights, so the lists below say what kind of thing each picture block 
 how something looks; where people stand comes from memory alone.
 """
 import numpy as np
+import abbey
 import belfry
 import breach
 import changer
@@ -105,7 +106,7 @@ _STALL = [(32, 34, 20.0, 20.88, 0.62, 20.0, 20.88, 0, 0, 20, 21, 21)] + [(a, a +
 COUNTERS = {
     2: _STALL, 3: _STALL,
     7: [(a, a + 1, 18.9, 22.3, 0.62, 18.7, 20.96, 0, 0, 19, 21, 20) for a in (72, 74)],
-    8: [(a, a + 2, 8.0, 8.62, 1.0, 6.72, 7.28, 7.3, 8.64, 6, 9, 8) for a in (6, 9)],          # the choir stalls
+    8: [(a, a + 2, 8.0, 8.62, 1.2, 6.72, 7.28, 7.3, 8.64, 6, 9, 8) for a in (6, 9)],          # the choir stalls
     14: [(a, a + 2, 35.0, 35.9, 0.62, 35.0, 35.9, 36.02, 36.25, 35, 36, 36) for a in (12, 15)] + [(38, 41, 28.3, 28.95, 0.62, 27.69, 28.28, 28.3, 28.98, 27, 29, 28)],
     29: [(32, 33, 17.76, 18.06, 0.62, 17.38, 17.64, 17.66, 18.26, 17, 18, 18)],
     30: [(a, a + 1, 4.9, 8.3, 0.62, 5.0, 6.98, 0, 0, 5, 7, 6) for a in (18, 20)],
@@ -310,6 +311,10 @@ class Place:
                 self.refloor[y : y + 2, x - 1 : x + 2] = True
                 self.counter[y + 1, x - 1 : x + 2] = self.counter[y, x] = True
                 self.grey[y, [x - 1, x + 1]] = False
+        if not self.room:
+            breach.mark(self.number, self.counter, self.refloor)
+            if self.number == abbey.NUMBER:
+                abbey.mark(self.counter, self.refloor, *(m[PAD:-PAD, PAD:-PAD] for m in (self.hole, self.lift)))
         self.grey &= ~self.counter
         self.reach[self.counter] = 1.0
         if ground is not None:                            # in battle people can stand on these walls, so they stay flat
@@ -387,6 +392,8 @@ class Place:
             self.seats.update(circus.SEATS)
         if self.number == shrine.PLACE[0]:
             self.seats.update(shrine.SEATS)
+        if self.number == abbey.NUMBER:
+            self.seats.update(abbey.SEATS)
         self.base_kind = self.first_kind = kind
         self.doors = ((town.a & 0x0C00) != 0) & (kind == WALL)  # shut now; see set_state
         ix, iy = np.clip(np.arange(self.W) - PAD, 0, self.w - 1), np.clip(np.arange(self.H) - PAD, 0, self.h - 1)
@@ -588,7 +595,7 @@ class Place:
             self.wet[PAD * SQ : (PAD + 8) * SQ, (PAD + 20) * SQ : (PAD + 24) * SQ] = True  # under the drawbridge, which furniture.py lays
         if self.joined and self.number == 5:
             self.wet[(PAD + 32) * SQ :, (PAD + 16) * SQ : (PAD + 21) * SQ] = True
-        if (self.number, self.room) == terraces.PLACE:    # that blue is the sky
+        if (self.number, self.room) in (terraces.PLACE, belfry.PLACE):                      # that blue is the sky
             self.wet[...] = False
         if (self.number, self.room) == sanctum.PLACE:
             sanctum.dry(self, PAD)
@@ -600,7 +607,7 @@ class Place:
         self.bank = np.clip((soften(small, 1) - 0.35) / 0.5, 0, 1)  # 4 samples per square: 0 dry, 1 full depth
         self.low = np.zeros((self.H, self.W), np.float32)
         self.banks = self.bank                            # how the ground falls away; the pools of the castle have sides of their own
-        if self.hole.any():
+        if self.hole.any() and self.number != abbey.NUMBER:
             self.bank = (pools if self.number == pools.NUMBER else sanctum).water(self, PAD)
             if self.number == grotto.NUMBER:
                 grotto.water(self, PAD)
@@ -894,6 +901,8 @@ class Place:
         self._sweep(town, right)
         if self.number in SHIPS:
             ship.clean(self, self.art_now, right)
+        if self.number == abbey.NUMBER and not self.room:
+            abbey.clean(self, left, right)
         if self.number == 13:
             statues.clean(right)
             grotto.clean(right, left)
@@ -1307,7 +1316,7 @@ class Place:
         t = [self.uv(np.where(self.built[m], 2 * self.w + 0.5, self.sx[m] + self.w + e + cx * (1 - 2 * e)),
                      np.where(self.built[m], 11.5, self.sy[m] + e + cy * (1 - 2 * e))) for cx, cy in C4]
         isrock = self.kind[m] == ROCK
-        short = (self.number not in (circus.HALL, 13)) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
+        short = (self.number not in (circus.HALL, 13, abbey.NUMBER)) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
         for u, v0, _ in self.steps:
             short &= x != u + PAD
         p = np.stack([np.stack([x + cx - PAD, self.rock[y + cy, x + cx] * isrock + self.lift[y, x], y + np.where(short, 0.4, 1.0) * cy - PAD], -1) for cx, cy in C4], 1).astype(np.float32)
@@ -1342,7 +1351,7 @@ class Place:
             v = np.concatenate(walls).reshape(-1, 3, 8)
             x, z, side = v[:, :, 0], v[:, :, 2], np.abs(v[:, 0, 4]) < 0.5
             walls = [v[~(side & ((x < 0.01).all(1) | (x > self.w - 0.01).all(1) | (z < 0.6).all(1) | (z > self.h - 0.01).all(1)))].reshape(-1, 8)]
-        parts += breach.build(self, walls, PAD)
+        parts += breach.build(self, walls, PAD) + breach.ruin(self)
         if self.room and (self.raised & self.own).any():
             parts += self._seams()
         if (self.number, self.room) == MACHINES:
@@ -1380,6 +1389,8 @@ class Place:
             parts += terraces.pipe(self, PAD)
         if self.number in SHIPS:
             parts += ship.build(self)
+        if self.number == abbey.NUMBER and not self.room:
+            parts += abbey.build(self, PAD, PITCH, EAVE, town)
         if self.number == 13:
             parts += classroom.build(self, PAD)
         if self.number == 13 and not self.room:
@@ -2048,6 +2059,8 @@ class Place:
                 cell[a] = self.sides.get(a) if a == 0 and a in self.sides else cell.get(b) or self.sides.get(a) or self.sides.get(b)
         some = next((c for c in cell.values() if c), None) or tuple(np.argwhere(m)[0])
         cell = {k: v or some for k, v in cell.items()}
+        if self.number == abbey.NUMBER and self.cover[abbey.RED[0] + PAD, abbey.RED[1] + PAD] and m[:, : 16 + PAD][: 24 + PAD].any():
+            cell[2] = cell[3] = (abbey.RED[0] + PAD, abbey.RED[1] + PAD)                    # its sides are in the shade
         cell[1] = cell[4] = cell[0]                       # the game hardly shows the backs of roofs
         return cell
 

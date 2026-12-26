@@ -367,6 +367,8 @@ class TownScene(Scene):
         bare = (gone & ~own & np.kron(R, np.ones((8, 8), bool)))
         if deep is not None:
             bare &= top > deep + 0.02
+        if p.room and q.at[1] > 0.5:                      # an upper floor ends at its own walls
+            bare[PAD * 8 : -PAD * 8, PAD * 8 : -PAD * 8] &= q.footprint()[0]
         J, I = np.nonzero(bare.reshape(p.H * 4, 2, p.W * 4, 2).any((1, 3)))
         good = np.argwhere(p.walk & (p.rock[:-1, :-1] < 0.05) & ~R)
         if len(J) and len(good):

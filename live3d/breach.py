@@ -2,8 +2,14 @@
 How far down they go is made up; how wide they are is not."""
 import numpy as np
 
+from abbey import Faces
+
 # map -> row of the wall top, first and last column (exclusive), and the middle and half the width of each hole
 HOLES = {13: [(3, 13, 17, ((14.16, 0.71), (16.16, 0.71)))]}
+# A wall that has fallen down to a ragged line (Shade Abbey): its squares, how deep it stands, and the line: column, part of the height
+RUIN = {8: ((15, 22, 19, 24), (23.33, 23.92), ((15.0, 1), (15.22, .55), (15.44, 1), (15.9, 1), (16.2, .62), (16.45, .33), (16.75, .6), (17.07, 1), (17.34, 1),
+                                               (17.55, .62), (17.68, .6), (17.85, 1), (18.17, 1), (18.53, .38), (18.87, .55), (19.05, .47), (19.97, .47)))}
+CORNER = (19.0, 24.34)                                    # from this column on it reaches forward to the wall at the side
 N = 12                                                    # slices to a square
 STEPS = ((0.30, 0.45), (0.52, 0.62), (0.72, 0.95), (0.88, 1.3), (1.0, 1.62))           # how far from the middle, how high the wall still is
 RUBBLE = (0.03, 0.09, -0.06, 0.0, 0.07, -0.04, 0.05)
@@ -66,3 +72,39 @@ def build(place, walls, pad):
                 quad(p if h < high[i + 1] else p[::-1], (dark if i % 2 else grey,) * 4)
         out.append(place._facing(np.array(P, np.float32), np.array(T, np.float32)))
     return out
+
+
+def mark(number, *masks):
+    """The squares it is drawn on: no boxes there, and the ground goes on under it."""
+    if number in RUIN:
+        x0, y0, x1, y1 = RUIN[number][0]
+        for m in masks:
+            m[y0:y1, x0:x1] = True
+
+
+def ruin(place):
+    if place.room or place.number not in RUIN:
+        return []
+    (_, _, _, floor), (z0, z1), line = RUIN[place.number]
+    X, H = np.array(line, float).T
+    x = np.unique(np.round(np.concatenate([X, np.arange(X[0], X[-1], 1 / N)]), 3))
+    h = np.interp(x, X, H)
+    rough = np.array(RUBBLE)[np.arange(len(x)) * 3 % 7] * .35
+    top = float(place.high)
+    h = np.where(h < .999, np.minimum(h + rough, 1), 1) * top
+    h[0] = top
+    kit = Faces(place)
+    face = kit.face
+    plaster, grey, dark = (14.5, 23.1), (14.5, 22.45), (14.5, 22.68)
+    for i, (a, b, m, n) in enumerate(zip(x, x[1:], h, h[1:])):
+        near = z1 if a < CORNER[0] else CORNER[1]
+        art = lambda q, v: (min(max(q, a + .003), b - .003), floor - .02 - v / top * 1.2) if a < CORNER[0] else plaster
+        face(((a, m, near), (a, 0, near), (b, 0, near), (b, n, near)), [art(a, m), art(a, 0), art(b, 0), art(b, n)], (0, 0, 1))
+        face(((a, m, z0), (a, 0, z0), (b, 0, z0), (b, n, z0)), plaster, (0, 0, -1))
+        whole = m > top - .001 and n > top - .001
+        cap = [(a + .003, 22.24), (a + .003, 22.72), (b - .003, 22.72), (b - .003, 22.24)]
+        face(((a, m, z0), (a, m, near), (b, n, near), (b, n, z0)), cap if whole else grey if i % 3 else dark, (0, 1, 0))
+        if near != z1 and a < CORNER[0] + .05:
+            face(((a, m, z1), (a, 0, z1), (a, 0, near), (a, m, near)), plaster, (-1, 0, 0))
+    face(((b, n, z0), (b, 0, z0), (b, 0, near), (b, n, near)), plaster, (1, 0, 0))
+    return kit.done()
