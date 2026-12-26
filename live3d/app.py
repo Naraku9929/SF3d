@@ -22,6 +22,7 @@ from fightlayers import FIGHT_VINT
 from overland import AT
 from md_core import Core
 from prove_positions import start_battle
+import skip
 from sf1state import FACING_WORD, L, Reader
 from town import TownReader
 from townview import HANDLED
@@ -44,6 +45,7 @@ O     back to the overview
 Drag or Q E turn     Wheel zoom
 V     water on / off     L  lighting on / off
 H     behind things: faded / bubble / mixed
+K     win this battle at once (press twice)
 F5 save state     F9 load state
 F11 full screen     F1 hide this"""
 
@@ -155,6 +157,7 @@ class App:
         self.view3d, self.help, self.note, self.note_until = True, battle and not hidden, "", 0
         self.battle, self.live, self.gap, self.label = None, False, 0, None
         self.crossing = False
+        self.skipping, self.asked = None, 0
         self.core.audio.clear()
 
     # -- the game --------------------------------------------------------------
@@ -232,7 +235,19 @@ class App:
         s = self.core.stack()
         return any(int.from_bytes(s[i : i + 4], "big") in CUTSCENES for i in range(0, len(s) - 3, 2))
 
+    def skip_on(self):
+        """One frame of skipping a battle: the app presses the buttons until the game has declared it won."""
+        now = self.skipping.buttons(self.core, self.rd)
+        if now is None:
+            self.asked, self.skipping = 0, None
+            self.core.press()
+            self.say("Battle won. Walk on when the talking is over" if self.rd.b("byte_FFB4D7") else "The battle is over")
+        elif not self.scripted():                         # people talking are left to the player
+            self.core.press(*now)
+
     def look(self):
+        if self.skipping:
+            self.skip_on()
         self.core.run(1)
         self.walk.tend()
         self.land.tend()
@@ -298,9 +313,10 @@ class App:
             self.live = bool(rd._l(L["VINT_CONTEXTUAL_FUNCTION_ADDRESS"]) == 0 and same and self.gap < 40) or self.dimming()
 
     def hurry(self):
-        """Runs the load between two joined maps (about two seconds of black screen) as fast as the PC can."""
+        """Runs the load between two joined maps (about two seconds of black screen), or the turns before a battle
+        can be skipped, as fast as the PC can."""
         until = time.perf_counter() + 0.012
-        while self.crossing and time.perf_counter() < until:
+        while (self.crossing or self.skipping and not self.scripted()) and time.perf_counter() < until:
             self.step()
             self.core.audio.clear()
 
@@ -395,13 +411,30 @@ class App:
             Scene.hiding = HIDING[(HIDING.index(Scene.hiding) + 1) % len(HIDING)]
             self.choice.write_text(json.dumps({"hiding": Scene.hiding}))
             self.say("Behind things: " + {"faded": "shown faded", "bubble": "walls open around you", "mixed": "bubble and faded mixed"}[Scene.hiding])
+        elif k == K.K_k:
+            if self.skipping:
+                self.skipping.stop(self.core, self.rd)
+                self.skipping = None
+                self.say("Not skipping")
+            elif self.where == "fight" and self.live or not skip.on(self.rd):
+                self.say("No battle to skip here" if self.where != "fight" else "Wait until this fight is over")
+            elif time.time() > self.asked:
+                self.asked = time.time() + 4
+                self.say("Press K again to win this battle at once (no experience or gold for it)")
+                self.note_until = self.asked
+            else:
+                self.asked, self.skipping = 0, skip.Skip()
+                self.say("Skipping: it ends with this turn")
         elif k == K.K_F1:
             self.help = not self.help
+        elif k == K.K_F5 and self.skipping:
+            self.say("Wait until the battle is skipped")
         elif k == K.K_F5:
             self.state.write_bytes(self.core.save())
             self.say("State saved")
         elif k == K.K_F9 and self.state.exists():
             self.core.load(self.state.read_bytes())
+            self.skipping = None
             s.shown = {}
             self.say("State loaded")
         elif k == K.K_F11:
@@ -470,7 +503,7 @@ class App:
             for _ in range(n):
                 self.step()
                 sound.push(self.core)
-                if self.crossing and self.view3d and not self.walk.gliding():
+                if self.crossing and self.view3d and not self.walk.gliding() or self.skipping:
                     self.hurry()
                 ticks += 1
                 if ticks % 60 == 0:

@@ -3,6 +3,7 @@
 A live 3D view for *Shining Force* (Mega Drive / Genesis). The app runs your own copy of the game in an emulator core and
 switches between the original picture and a 3D view of the same moment with one key. The game stays in charge: positions, facing,
 terrain, menus and colours are read from the console's memory on every frame, and the 3D view never writes to it.
+One key does, if you want it to: K skips a battle.
 
 It covers every town, castle, cave and ship, both headquarters, the whole overworld as one land, all 30 battles and the fight close-ups.
 
@@ -64,10 +65,18 @@ beside the scripts (`*.npz`). Those files contain parts of the game, so please d
 | Drag, Q E, wheel | turn and zoom the camera |
 | V, L | water, lighting on/off |
 | H | things in front of a character: faded, bubble, mixed |
+| K, twice | win this battle at once |
 | F5, F9 | save, load state |
 | F11, F1 | full screen, help |
 
 In the game's cutscenes the camera stands still. It only cuts to another place when the game itself moves its view there.
+
+## Skipping a battle
+
+Press K twice during a battle. The app takes the enemies off the field, ends the turn that is going on, and the game then declares its own victory:
+its flags, the scene after the battle and new members all come as usual. When the talking is over, walk Max on to the exit.
+Nobody earns experience or gold for a skipped battle, and the enemy leader's last words are not shown. Max may end it with more health than he had.
+K is the only thing in the app that changes the game's memory (`skip.py`). It does nothing unless you press it.
 
 ## Good to know
 

@@ -153,6 +153,10 @@ class Core:
         """Copy of 68000 work RAM FF0000-FFFFFF in console byte order."""
         return self._ram.reshape(-1, 2)[:, ::-1].reshape(-1).copy()
 
+    def poke(self, a, v):
+        """Writes one byte of work RAM. Only for skip.py: nothing else in the app changes the game."""
+        self._ram[(a & 0xFFFF) ^ 1] = v
+
     def sram(self, data=None):
         """Cartridge save memory (the game's own save files): returns it, or restores it before play starts."""
         n, p = self.lib.retro_get_memory_size(0), self.lib.retro_get_memory_data(0)

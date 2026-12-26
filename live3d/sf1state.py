@@ -36,6 +36,9 @@ FACING_VEC = ((0, 1), (-1, 0), (0, -1), (1, 0))
 POSE_BUFFERS = (0xFF4000, 0xFF4240, 0xFF4480, 0xFF46C0)
 BATTLEFIELD_VINTS = (0x9A8A, 0x9A8C, 0xB4F8)  # per-frame routines that run only on the battlefield
 
+SCENE_VINTS = (0x8034, 0x12C36E)               # people walking by themselves, and the ground shaking: on the battlefield too, in a scene before or after a battle
+BATTLE_SCENES = (0x81C4, 0x82F6)                # BattleLoop -> the scene before it, the scene after it
+
 VRAM_IN_STATE = 16 + 0x10000 + 0x2000 + 1 + 4 + 0x10 + 0x400  # Genesis Plus GX state layout
 CRAM_IN_STATE = VRAM_IN_STATE + 0x10000
 
@@ -95,11 +98,17 @@ class Reader:
         blob = self.core.save()
         return np.frombuffer(blob, np.uint8, 0x10000, VRAM_IN_STATE).reshape(-1, 2)[:, ::-1].reshape(-1)
 
+    def staged(self):
+        """Is a scene before or after a battle being played? Its caller is on the program's stack then."""
+        s = self.core.stack()
+        return any(int.from_bytes(s[i : i + 4], "big") in BATTLE_SCENES for i in range(0, len(s) - 3, 2))
+
     # ------------------------------------------------------------------
     def read(self):
         """Battle state for this frame, or None when the battlefield is not on screen."""
         self.r = self.core.ram()
-        if self._l(L["VINT_CONTEXTUAL_FUNCTION_ADDRESS"]) not in BATTLEFIELD_VINTS:
+        now = self._l(L["VINT_CONTEXTUAL_FUNCTION_ADDRESS"])
+        if now not in BATTLEFIELD_VINTS and not (now in SCENE_VINTS and self.staged()):
             return None
         w, h = self._w(L["MAP_WIDTH"]), self._w(L["MAP_HEIGHT"])
         if not (0 < w <= 64 and 0 < h <= 64):

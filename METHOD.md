@@ -6,7 +6,8 @@ tile picture into something that stands up.** This text follows the data from th
 ## 1. Run the game and read its memory
 
 `md_core.py` hosts the Genesis Plus GX core through its libretro interface with nothing but `ctypes`. After every frame it hands over the
-64 KB of work RAM, the video memory and the picture. Nothing is ever written back.
+64 KB of work RAM, the video memory and the picture. The 3D view writes nothing back. The one exception in the app is the key
+that skips a battle (`skip.py`): it marks the enemies as fallen, as the game itself does, ends the turn with button presses and leaves the victory to the game.
 
 `sf1state.py` finds things by the labels of SF1DISASM, parsed from `sf1const.asm`, and each rule cites the routine it was taken from. Three
 rules kept this honest:
