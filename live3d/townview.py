@@ -14,6 +14,7 @@ import classroom
 import bigtop
 import furniture
 import grotto
+import harbour
 import hillside
 import stern
 import laboratory
@@ -205,6 +206,7 @@ FRONT = {8: 9, 13: 9, 31: 3, 11: 2, 38: 2}                           # how far d
 PLASTER = {33: 0x0E, 37: 0x31F}                                   # wall picture outdoors, where the commonest one is not it
 YARDS = (9, 10, 29, 30, 31, 33)                               # towns with open ground that is neither grass nor sand
 DEEP = {30: 2}                                         # how deep, where trees and paths drawn against the fronts hide it
+ROCKY = (31,)                                          # towns among rocks, which go on beyond the edge where others have a forest
 WOODS = tuple(range(29, 40))                           # maps from 18 on that have trees: these share one set of blocks, 5 is a tree
 SKY = (35,)                                            # the bridge at Pao: the sea and sky below it lie far down
 RELIEF = {28: 0x334}                        # battlefields with cliffs one can climb, and a picture of such a cliff
@@ -366,6 +368,8 @@ class Place:
             wet = share(SEAS.get(self.number, (11,)))
             self.soft = (share(even) + wet > (0.6 if self.number in OPEN else 0.72)) & (share(even) > 0.3) & (kind == WALL) & ~self.grey & ((town.a & 0xFC00) == 0x8000)
             kind[self.soft & (wet > 0.02) & (self.number not in DRY_MAPS)] = WATERY
+        if self.number == harbour.NUMBER and not room:
+            harbour.mark(kind, self.grey)
         self.pitch = np.isin(plain, (0, 14)).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) > 0.97     # nothing drawn at all
         self._blanks(kind, plain, town.a, room)
         self._cuts(n, tiles)
@@ -399,6 +403,8 @@ class Place:
             self.seats.update(shrine.SEATS)
         if self.number == abbey.NUMBER:
             self.seats.update(abbey.SEATS)
+        if self.number == harbour.NUMBER and not room:
+            self.seats.update(harbour.seats())
         if self.number in SHIPS:
             self.seats.update(stern.seats(*ship.SHIFT[self.number]))
         self.base_kind = self.first_kind = kind
@@ -482,6 +488,9 @@ class Place:
         if not self.blank.any():
             return
         done = ~black & ~self.grey & ((a & 0x7000) == 0) & (dark < 0.6)
+        if self.number in ROCKY:                          # only whole sea and whole rock go on
+            blue = np.isin(plain, self.sea).reshape(self.h, SQ, self.w, SQ).mean((1, 3))
+            done &= (blue > 0.9) | (blue < 0.02) & (kind == WALL)
         v, u = np.indices(kind.shape)
         for _ in range(sum(kind.shape)):
             todo = self.blank & ~done
@@ -619,6 +628,8 @@ class Place:
             sanctum.dry(self, PAD)
         if self.number == grotto.NUMBER and self.room in grotto.ALL:
             grotto.dry(self, PAD)
+        if self.number == harbour.NUMBER and not self.room:
+            harbour.sea(self.wet, PAD)
         if self.number in SHIPS:
             ship.sea(self.number, self.wet, PAD)
         small = self.wet.reshape(self.H * 4, 6, self.W * 4, 6).mean((1, 3))
@@ -759,6 +770,10 @@ class Place:
                 m[built] = False
         if self.number in SHIPS:                          # and so does the quay
             built[...] = False
+        if self.number in ROCKY and not self.room:
+            more = (~self.inside | np.pad(self.blank, PAD, "edge")) & (self.kind == WALL)
+            self.stub |= more
+            built &= ~more
         if self.apart and self.number not in CAVES:       # the sea goes on beyond the edge
             built &= self.kind != WATERY
         self.kind[built] = VOID if self.apart else GROUND if self.number >= 18 and self.number not in WOODS else TREE
@@ -921,6 +936,8 @@ class Place:
         if self.number == changer.PLACE[0]:
             laboratory.clean(right)
         self._sweep(town, right)
+        if self.number == harbour.NUMBER and not self.room:
+            harbour.clean(self.art_now, right)
         if self.number in SHIPS:
             ship.clean(self, self.art_now, right)
         if self.number == abbey.NUMBER and not self.room:
@@ -1067,6 +1084,8 @@ class Place:
                 cell[:] = left[at(*spot)]
         new = {}
         for (x, y), what in self.plaster.items():
+            if self.cover0[y, x]:                         # a roof lies over it now, and this is its picture
+                continue
             if what is None:
                 what = (x, y) if self.number >= 18 else None
                 new[x, y] = left[at(*what)].copy() if what else draw_words(self.words(np.array([[0x1A]], np.uint16), np.zeros((1, 1), np.uint16), 0), tiles)
@@ -1411,6 +1430,8 @@ class Place:
             parts = terraces.build(self, town)
         elif self.number == terraces.PLACE[0] and self.room in terraces.PIPE:
             parts += terraces.pipe(self, PAD)
+        if self.number == harbour.NUMBER and not self.room:
+            parts += harbour.build(self)
         if self.number in SHIPS:
             parts += ship.build(self)
         if self.number == abbey.NUMBER and not self.room:

@@ -260,7 +260,7 @@ class TownScene(Scene):
         part = self._part(town, tiles, pal, k, room)
         now, rooms = [part], [room]
         if room is not None:
-            for r in storeys.shown(k, room) + self._tops(k, room):
+            for r in storeys.shown(k, room) + self._tops(k, room, town.roof):
                 now.append(self._part(town, tiles, pal, k, r))
                 rooms.append(r)
             # the map next door as it was left, or as the ROM has it if nobody has been there yet
@@ -285,8 +285,11 @@ class TownScene(Scene):
         return True
 
     @staticmethod
-    def _tops(number, room):
-        """The top of a tower, seen from anywhere but the tower itself."""
+    def _tops(number, room, roof=0):
+        """The top of a tower, seen from anywhere but the tower itself. roof: the one that is off."""
+        if number in storeys.SPIRES:
+            floors, under = storeys.SPIRES[number]
+            return list(floors) if room == 0 and roof != under else []
         return [storeys.TOPS[number]] if number in storeys.TOPS and room not in storeys.INSIDE[number] else []
 
     def _open_up(self, k, room):

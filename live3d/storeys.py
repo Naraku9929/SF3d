@@ -40,17 +40,19 @@ ROOMS = {
 }
 ROOMS[3] = ROOMS[2]
 # what else is drawn beside the real place (left, top, right, bottom), and the block to lay there instead: forest, where that is what surrounds it
-ASIDE = {7: [(42, 0, 78, 44)], 8: [(24, 0, 37, 51)], 13: [(35, 0, 68, 35), (0, 35, 68, 59)], 14: [(51, 0, 65, 45)], 33: [(0, 36, 38, 38), (0, 38, 57, 56)], 36: [(33, 0, 52, 65)]}
+ASIDE = {29: [(70, 31, 74, 36), (75, 37, 81, 40), (85, 23, 89, 28)], 31: [(0, 0, 10, 54), (16, 0, 18, 2), (56, 6, 60, 10)],
+         7: [(42, 0, 78, 44)], 8: [(24, 0, 37, 51)], 13: [(35, 0, 68, 35), (0, 35, 68, 59)], 14: [(51, 0, 65, 45)], 33: [(0, 36, 38, 38), (0, 38, 57, 56)], 36: [(33, 0, 52, 65)]}
 FIELDS = {28: [(0, 30, 24, 42)], 41: [(0, 37, 29, 49)]}    # the same, but only where the map is a battlefield
-FILL = {8: 0x8036, 13: 0x8036, 14: 0x8036, 41: 0x0006}
+FILL = {29: 0x8004, 31: 0x8004, 8: 0x8036, 13: 0x8036, 14: 0x8036, 41: 0x0006}
 WALLS = {(0, 4): 0.75, (14, 4): 0.75}                   # rooms with walls of another height: the open tops of the towers
 TOPS = {0: 4, 7: hillside.HOUSE, 14: 4}                                    # a tower's top, which can be seen from outside; the rooms below it are inside the tower
+SPIRES = {8: ((2, 3, 4), 0x1000)}                        # towers whose floors are all seen from outside, unless Max is under this roof, which they stand on
 # open tower tops: the floor one can walk on (left, top, right, bottom), the outside of the wall round it, and the tower below, all in squares of the map
 CROWNS = {(0, 4): ((54, 36, 58, 40), (52.7, 35.5, 59.3, 41.3), (53, 36.33, 59, 41)), (14, 4): ((56, 35, 60, 38), (54.7, 34.0, 61.3, 39.3), (55, 34.33, 61, 39))}
 RAISED = {(13, 8): 2.6, (7, 2): hillside.ABOVE}                                 # higher than one plain floor up: the terraces above the roof of the school (terraces.py)
 OUTSIDE = ((13, 8), (7, 2))                                    # up there the rooms below are under the roof
 BURIED = {4: (1, 2), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
-DARK = (11, 15, 16, 17, 26, 27, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
+DARK = (11, 15, 16, 17, 26, 27, 34, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
 INSIDE = {0: (1, 2, 3, 4, 5), 7: (1, 2, 3, 4, 5, 6, 7, 8, 9), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
 
 
