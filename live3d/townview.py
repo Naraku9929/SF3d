@@ -12,10 +12,12 @@ import circus
 import classroom
 import bigtop
 import furniture
+import grotto
 import laboratory
 import pools
 import terraces
 import rounds
+import sanctum
 import shrine
 import statues
 import stairs
@@ -112,7 +114,7 @@ COUNTERS = {
 # Rooms that lie higher than the ground beside them, with steps up to their doors: how much higher, the squares of their floors,
 # the squares whose walls go up with them (left, top, right, bottom), and the steps (column, first and last row, top one first).
 LIFTS = {0: (0.75, [(10, 5, 31, 10), (23, 8, 27, 15)], [(9, 3, 31, 14), (14, 14, 28, 19)], [(15, 10, 11), (21, 10, 11), (29, 10, 11)]),
-         13: (statues.HIGH, [(7, 4, 13, 14), (8, 14, 11, 15)], [(6, 3, 11, 8), (6, 7, 14, 15)], [(9, 15, 16)])}      # the study of Otrant, and the small room behind it
+         13: (statues.HIGH, [(7, 4, 13, 14), (8, 14, 11, 15), (38, 2, 49, 15)], [(6, 3, 11, 8), (6, 7, 14, 15), (38, 2, 49, 15)], [(9, 15, 16), (43, 15, 18)])}      # the study of Otrant, the small room behind it, the chamber of water
 THRONES = {0: (17, 12, True), 7: (12, 9, True), 14: (33, 4, False)}        # left, top; has it a table on either side
 ALTARS = {2: (14, 5, True), 3: (14, 5, True), 14: (31, 33, False), 4: (32, 15, False), 6: (10, 8, False)}       # the desk of a priest: its square; does it stand on steps
 ON_CARPET = (4, 6)                                       # there it stands free, on a carpet
@@ -130,7 +132,7 @@ POSTS = {27: (ids("298 299 29a 29b 29c 29d 29e 29f 2a0 2a1 2cb 2cc 2cd 2fb 2fc 2
 BRICKS = ids("298 299 29a 29b 29c 29d 29e 2a3 2a4 2a5 2aa 2ae 2b0 2b4 2b6 2ba 2bd 2be 2bf 2c5 2cb 2d5 2d9 2da 2e0 2e1 2e8 303 304 326 327 328 339 33a 33b 33c 33d 33e 342 2ac 2af")
 VAULTS = {16: (5, 0x188), 17: (5, 0x2A7)}                                  # halls with nothing but black outside: a black picture, and their floor
 SCRAPS = {16: [(26, 15, 30, 29)], 17: [(13, 0, 16, 5)]}  # spare pieces drawn beside a place, for doors that open
-LENT = {(4, 11, 23): 0x2C1, **terraces.PIECES, **laboratory.PIECES, **statues.PIECES, **classroom.PIECES, (13, *changer.SHELL): changer.WALL[1]}                               # half hidden in the picture: drawn like another of its kind
+LENT = {(4, 11, 23): 0x2C1, **terraces.PIECES, **laboratory.PIECES, **statues.PIECES, **classroom.PIECES, **sanctum.PIECES, (13, *changer.SHELL): changer.WALL[1]}                               # half hidden in the picture: drawn like another of its kind
 FLAT = {38: [(18, 9)]}                                    # an anchor lying on the floor
 BARE = {37: 0x2D3}                                       # the plain floor, where it is not simply the nearest
 PLAIN_SIDES = (0, 5, 12, 15, 11, 38, 26, 27, 28)         # castles, tents and caves, whose sides are drawn otherwise
@@ -219,7 +221,7 @@ def marked(town):
     """Map 17 is never walked on, and does not mark its blocked squares: its walls are told by their pictures."""
     from dataclasses import replace
     if town.number == terraces.PLACE[0]:                  # and the pipe of map 13 is built, not drawn
-        return replace(town, a=terraces.without_pipe(town.a))
+        return replace(town, a=sanctum.marked(terraces.without_pipe(town.a).copy()))
     if town.number != 17:
         return town
     return replace(town, a=np.where(np.isin(town.a & 0x3FF, BRICKS), town.a | 0x8000, town.a).astype(town.a.dtype))
@@ -258,6 +260,8 @@ class Place:
                 changer.mark(m)
                 statues.mark(m)
                 classroom.mark(m)
+                sanctum.mark(m)
+                grotto.mark(m)
         self._furniture(town, plain)
         self.tent = self.number == bigtop.NUMBER and bigtop.up(n)
         if self.tent:                                     # the circus tent, built by bigtop.py
@@ -280,6 +284,9 @@ class Place:
             self.hole, sunk = pools.levels(self.hole.shape, PAD)
             self.lift += sunk
             self.counter |= pools.open_squares(n.shape)
+        if (self.number, room) == sanctum.PLACE:
+            sanctum.levels(self, PAD)
+            grotto.levels(self, PAD)
         if self.number in ALTARS and ALTARS[self.number][2]:
             self.lift[ALTARS[self.number][1] + PAD, ALTARS[self.number][0] + PAD] = ALTAR
         for x, y0, y1 in self.steps:                      # the steps themselves are built on the ground
@@ -373,6 +380,8 @@ class Place:
             self.seats.update(changer.SEATS)
         if self.number == circus.HALL:
             self.seats.update(circus.SEATS)
+        if self.number == shrine.PLACE[0]:
+            self.seats.update(shrine.SEATS)
         self.base_kind = self.first_kind = kind
         self.doors = ((town.a & 0x0C00) != 0) & (kind == WALL)  # shut now; see set_state
         ix, iy = np.clip(np.arange(self.W) - PAD, 0, self.w - 1), np.clip(np.arange(self.H) - PAD, 0, self.h - 1)
@@ -576,12 +585,18 @@ class Place:
             self.wet[(PAD + 32) * SQ :, (PAD + 16) * SQ : (PAD + 21) * SQ] = True
         if (self.number, self.room) == terraces.PLACE:    # that blue is the sky
             self.wet[...] = False
+        if (self.number, self.room) == sanctum.PLACE:
+            sanctum.dry(self, PAD)
+        if self.number == grotto.NUMBER and self.room in grotto.ALL:
+            grotto.dry(self, PAD)
         small = self.wet.reshape(self.H * 4, 6, self.W * 4, 6).mean((1, 3))
         self.bank = np.clip((soften(small, 1) - 0.35) / 0.5, 0, 1)  # 4 samples per square: 0 dry, 1 full depth
         self.low = np.zeros((self.H, self.W), np.float32)
         self.banks = self.bank                            # how the ground falls away; the pools of the castle have sides of their own
         if self.hole.any():
-            self.bank = pools.water(self, PAD)
+            self.bank = (pools if self.number == pools.NUMBER else sanctum).water(self, PAD)
+            if self.number == grotto.NUMBER:
+                grotto.water(self, PAD)
         if self.number in SKY:
             self.low[...] = -6.0
         if self.number == 0 and not self.joined and not self.room:  # the tower rooms stand high above the sea
@@ -601,6 +616,7 @@ class Place:
     # ---------------------------------------------------------------------------------
     def set_state(self, town):
         """Works out what stands up right now, then the mesh."""
+        self.parting = sanctum.parted(town.a) if self.number == sanctum.PLACE[0] else 0
         town = marked(town)
         cover = self.now_cover(town)
         self.cover0 = cover
@@ -747,6 +763,8 @@ class Place:
         self.high = storeys.high(self.number, self.room)
         if self.room:
             self._apart()
+        if self.number == grotto.NUMBER and self.room in grotto.ALL:
+            grotto.ground(self, PAD)
         if (self.number, self.room) == belfry.PLACE:      # built by belfry.py; only the floor is the map's
             for m in (self.raised, self.cover, self.lone, self.stub, self.hung, self.leaf):
                 m[...] = False
@@ -869,7 +887,8 @@ class Place:
         self._sweep(town, right)
         if self.number == 13:
             statues.clean(right)
-        if self.hole.any():
+            grotto.clean(right, left)
+        if self.number == pools.NUMBER and self.hole.any():
             pools.floor(self, right)
         for x, y, name in PIPES.get(self.number, ()):
             right[y - 9 : y + (50 if name == "pipelong" else 31), x - 9 : x + 9] = self.sea[0]
@@ -1338,7 +1357,7 @@ class Place:
         for x, y, name in PIPES.get(self.number, ()):
             if not self.cover[y // SQ + PAD, x // SQ + PAD]:
                 parts.append(rounds.build(name, x / SQ, y / SQ, lambda X, Y: self.uv(np.float32(X), np.float32(Y))))
-        if hole.any():
+        if self.number == pools.NUMBER and hole.any():
             parts += pools.build(self, PAD)
         if self.tent and self.own[bigtop.AREA[1] + PAD, bigtop.AREA[0] + PAD]:
             parts += bigtop.build(self) + bigtop.fence(self)
@@ -1354,6 +1373,10 @@ class Place:
             parts += classroom.build(self, PAD)
         if self.number == 13 and not self.room:
             parts += laboratory.build(self, PAD) + statues.build(self, PAD)
+        if (self.number, self.room) == sanctum.PLACE:
+            parts += sanctum.build(self, self.parting)
+        if self.number == grotto.NUMBER and self.room in grotto.ALL:
+            parts += grotto.build(self)
         if (self.number, self.room) == changer.PLACE:
             parts += changer.build(self)
         if (self.number, self.room) == shrine.PLACE:

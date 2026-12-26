@@ -12,6 +12,7 @@ INNER = ((53.0, 55.99), (18.55, 21.3), (54.0, 55.0), (19.35, 20.3), .32)
 SMALL = [(x, z, OUTER[4]) for x, z in ((53.51, 21.45), (55.47, 21.45), (52.57, 20.45), (56.42, 20.45), (52.57, 19.75), (56.42, 19.75), (53.62, 18.62), (55.36, 18.62))]
 BIG = [(52.49, 18.5, .62), (56.5, 18.5, .62)]
 ROCK = 17.6                                               # where the back wall stands
+SEATS = {(54, 21): .16, (54, 20): .53, (54, 19): .87}    # how high one stands on the way up to the basin
 HIGH = 1.8
 UP = 1.9                                                  # the ground above
 
@@ -41,7 +42,7 @@ def clean(left, right):
         odd[1:-1, 1:-1] |= odd[:-2, 1:-1] | odd[2:, 1:-1] | odd[1:-1, :-2] | odd[1:-1, 2:]
     part[on & (odd | (Z < 21.05) & (abs(X - 54.5) < 1.05))] = brown
     grass = np.tile(left[22 * S : 23 * S, 52 * S : 53 * S], (9, 7))
-    m = ~on & (Z < 22) & (X > 52) & (X < 57)
+    m = ~on & (Z < 23) & (X > 52) & (X < 57)
     part[m] = grass[m]
     part[Z < ROCK] = 0
     right[y[0, 0] : y[-1, 0] + 1, x[0, 0] : x[0, -1] + 1] = part

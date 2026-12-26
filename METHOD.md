@@ -89,7 +89,7 @@ Then there is
   the game has three views of each and the fourth is mirrored.
 * **Rock** (`_nodes`): the height grows with the distance from the edge of the rock.
 * **Single buildings** the rules cannot do are modelled by hand from their drawing: the circus tent (`bigtop.py`) and the stage and rope fence in it (`circus.py`), the statues and the desk and flowers of the school in Manarina (`statues.py`, `classroom.py`), bell tower
-  (`belfry.py`), statue cave (`shrine.py`), log cabin's surroundings (`outlands.py`), the castles on the overworld (`castle.py`) and the sunken
+  (`belfry.py`), statue cave (`shrine.py`), the rock round it and the cave with the pool (`grotto.py`), the chamber of water behind the wall that parts (`sanctum.py`), log cabin's surroundings (`outlands.py`), the castles on the overworld (`castle.py`) and the sunken
   channels, waterfall and sea serpents of the castle hall (`pools.py`), the terraces on the roof of the school in Manarina and the round pipe
   through its floors (`terraces.py`), its machine that turns people into chickens (`changer.py`), and the machine with the egg among its consoles (`laboratory.py`). `breach.py` breaks the holes into a wall that
   the game draws as ground on top of it.
