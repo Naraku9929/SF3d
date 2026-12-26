@@ -4,6 +4,7 @@ The console kept every upper floor, cellar and tower room of a town on empty squ
 teleports (table_MapTeleports, sf1-03) says which staircase or door leads where. A staircase stands on the same spot on both
 floors, so each room here is hung on the room below, above or before it by that one square.
 """
+import hillside
 import joined
 import stairs
 
@@ -43,14 +44,14 @@ ASIDE = {7: [(42, 0, 78, 44)], 8: [(24, 0, 37, 51)], 13: [(35, 0, 68, 35), (0, 3
 FIELDS = {28: [(0, 30, 24, 42)], 41: [(0, 37, 29, 49)]}    # the same, but only where the map is a battlefield
 FILL = {8: 0x8036, 13: 0x8036, 14: 0x8036, 41: 0x0006}
 WALLS = {(0, 4): 0.75, (14, 4): 0.75}                   # rooms with walls of another height: the open tops of the towers
-TOPS = {0: 4, 14: 4}                                    # a tower's top, which can be seen from outside; the rooms below it are inside the tower
+TOPS = {0: 4, 7: hillside.HOUSE, 14: 4}                                    # a tower's top, which can be seen from outside; the rooms below it are inside the tower
 # open tower tops: the floor one can walk on (left, top, right, bottom), the outside of the wall round it, and the tower below, all in squares of the map
 CROWNS = {(0, 4): ((54, 36, 58, 40), (52.7, 35.5, 59.3, 41.3), (53, 36.33, 59, 41)), (14, 4): ((56, 35, 60, 38), (54.7, 34.0, 61.3, 39.3), (55, 34.33, 61, 39))}
-RAISED = {(13, 8): 2.6}                                 # higher than one plain floor up: the terraces above the roof of the school (terraces.py)
-OUTSIDE = ((13, 8),)                                    # up there the rooms below are under the roof
-BURIED = {4: (1, 2), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
+RAISED = {(13, 8): 2.6, (7, 2): hillside.ABOVE}                                 # higher than one plain floor up: the terraces above the roof of the school (terraces.py)
+OUTSIDE = ((13, 8), (7, 2))                                    # up there the rooms below are under the roof
+BURIED = {4: (1, 2), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
 DARK = (11, 15, 16, 17, 26, 27, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
-INSIDE = {0: (1, 2, 3, 4, 5), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
+INSIDE = {0: (1, 2, 3, 4, 5), 7: (1, 2, 3, 4, 5, 6, 7, 8, 9), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
 
 
 def region(number, x, y):
@@ -81,6 +82,8 @@ def offset(number, r):
     _, parent, (px, py), (x, y), _ = ROOMS[number][r - 1]
     ox, oy, oz = offset(number, parent)
     lift = 0.0
+    if not parent and number == hillside.NUMBER:
+        lift = hillside.CAVES[px, py]
     if not parent and number in LIFTS:
         lift = LIFTS[number][0] * any(x0 <= px < x1 and y0 <= py < y1 for x0, y0, x1, y1 in LIFTS[number][1])
     d = way(number, r)

@@ -430,7 +430,7 @@ class Scene:
         else:
             at = self.focus
             x, _, z = eye - self.base                     # looking back from the cliffs: stay above them
-            eye[1] = max(eye[1], self.ground(x, z) + self.base[1] + 1.2) if z < 7.75 else eye[1]
+            eye[1] = max(eye[1], self.ground(x, z) + self.base[1] + 1.2) if z < 7.75 or getattr(self.world, "hills", None) else eye[1]
         self.eye, self.ahead, self.right = eye, unit(np.subtract(at, eye)), np.array([np.cos(a), 0, np.sin(a)])
         self.cam_yaw = yaw
         self.vp = perspective(fov, aspect, max(0.1, dist * 0.01), max(120, dist * 2.5)) @ look(eye, at)

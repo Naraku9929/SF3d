@@ -14,6 +14,7 @@ import classroom
 import bigtop
 import furniture
 import grotto
+import hillside
 import stern
 import laboratory
 import pools
@@ -235,6 +236,7 @@ class Place:
     """One map. `set_state` is called again when a door opens or a roof lifts."""
 
     tent = False                                          # is the circus tent up? (map 6)
+    hills = None                                          # the side of a mountain, if the map lies on one (hillside.py)
     room = 0                                              # which room beside the map this is, if any (see storeys.py)
 
     def __init__(self, town, reader_words, tiles, current=None, ground=None, room=0):
@@ -435,6 +437,17 @@ class Place:
         self.field = (np.isin(plain, FIELD.get(self.number, FIELD[0]))).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) > 0.5
         self._water(town, tiles)
         self._tree(tiles)
+        if (self.number, room) == (hillside.NUMBER, hillside.HOUSE):
+            self.bank = np.zeros_like(self.bank)          # what is blue round the house on the summit is sky
+        self.hills = None
+        if self.number == hillside.NUMBER and not room:
+            blue = np.isin(plain, (2, 3, 10, 13, 15)).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) < 0.1
+            here = np.pad(np.where((kind == WATERY) & (np.arange(self.w) < 12) & ~blue & (np.arange(self.h)[:, None] < 26), WALL, kind), PAD, "edge")
+            wood = here == TREE
+            wood[:, 4 + PAD :] = False
+            wood[24 + PAD :, : 3 + PAD] = True            # and the hills on the horizon above it
+            self.hills = hillside.Hills(n, here == WATERY, wood, PAD)
+            self.hole = self.hills.here
         self.key = None
 
     def _furniture(self, town, plain):
@@ -798,11 +811,15 @@ class Place:
             self.own = np.zeros_like(self.own)
             self.lift = terraces.levels(town, self.lift.shape, PAD)
             self.rounds, self.pieces = [], []
+        if self.hills:
+            self.hills.clear(self, town)
+        if (self.number, self.room) == (hillside.NUMBER, hillside.HOUSE):
+            hillside.alone(self, PAD)
         self.front0 = front | lone
         self._battlements(town)
         self._flights(town)
         self._mesh(town)
-        self.trees = [(x - PAD + 0.5, y - PAD + 0.97) for y, x in np.argwhere((self.kind == TREE) & ~self.cover & ~self.raised & (self.own | (self.number not in ALONE)))]
+        self.trees = [(x - PAD + 0.5, y - PAD + 0.97) for y, x in np.argwhere((self.kind == TREE) & ~(self.hills.bare if self.hills else False) & ~self.cover & ~self.raised & (self.own | (self.number not in ALONE)))]
         self.cuts = []                                    # where each stands, and which picture; people step in front of those they can walk to
         if self.standing.any():
             free = (town.a & 0x8000) == 0
@@ -1028,6 +1045,8 @@ class Place:
             shut = self.words(np.array([[0x400 | int(self.base[y + 1, x])]], np.uint16), np.array([[0x400]], np.uint16), 0)
             col[19 * SQ : 20 * SQ] = draw_words(shut, tiles)
             col[20 * SQ : 21 * SQ] = np.bincount(left[(y + 2) * SQ : (y + 3) * SQ, x * SQ : (x + 1) * SQ].ravel()).argmax()
+        if self.hills:
+            self.hills.paint(left, right)
         return np.concatenate([left, right, col] + more, 1).astype(np.uint8)
 
     def _keep(self, left, tiles):
@@ -1170,7 +1189,7 @@ class Place:
         if self.number == 0:
             pick[5:7, 29] = IN                             # through the door of the tower
         if self.number == 7:
-            pick[13, 13] = IN                              # not the edge of the carpet once more
+            pick[13, 10:17] = pick[12, 11] = IN                              # not the edge of the carpet once more
         if self.number == 8:
             pick[24:28, [6, 10]] = OUT                       # under the columns beside the porch
         if self.number in (2, 3, 32, 40):                 # plain ground under palms and dead trees, not the water or paving beside them
@@ -1421,6 +1440,8 @@ class Place:
             p = np.array([[(X, .6, Z + .38), (X, .6, Z + .5), (X + 1, .6, Z + .5), (X + 1, .6, Z + .38)]], np.float32)
             t = np.array([[self.uv(np.float32(s + a_), np.float32(q + b_)) for a_, b_ in ((.02, .2), (.02, .25), (.98, .25), (.98, .2))]])
             parts.append(quads(p, np.array([[0, 1, 0]], np.float32), t))
+        if self.hills:
+            parts = self.hills.lift(parts) + self.hills.build(self)
         self.solid = np.concatenate(parts)
         for f in getattr(self, "flights", ()):
             self.solid = f.build(self, self.solid)
@@ -2414,10 +2435,16 @@ class Place:
         for q in range(j, j - 6, -1):  # walls and roofs stand a little further down than they are drawn
             if q >= 0 and self.raised[q, i] and self.Z0[q, i] <= z <= self.Z1[q, i] and not self.arch[q, i]:
                 best = max(best, float(self.tall[q, i]) + float(self.slope[q : q + 2, i : i + 2].mean()) * self.cover[q, i])
-        return best
+        return best + self.soil(x, z)
+
+    def soil(self, x, z):
+        """How high the ground lies there on the side of a mountain (hillside.py)."""
+        return float(self.hills.under(np.float64(x), np.float64(z))) if self.hills else 0.0
 
     def blocks(self, x, y, z):
         """Is this point inside a wall, a roof or the top of a doorway?"""
+        if self.hills:
+            y -= self.soil(x, z)
         i, j = int(np.floor(x)) + PAD, int(np.floor(z)) + PAD
         if not (0 <= i < self.W and 0 <= j < self.H):
             return False
@@ -2429,6 +2456,8 @@ class Place:
         return y < float(self.box[j, i] + self.lift[j, i]) and self.box[j, i] > 1.2
 
     def stand(self, x, y):
+        if self.hills:
+            return self.hills.stand(x, y) + self.seats.get((x, y), 0.0)
         for f in self.flights:
             if (f.x, f.y) == (x, y):
                 return f.middle()

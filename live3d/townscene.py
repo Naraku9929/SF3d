@@ -104,13 +104,17 @@ class Part:
     def look(self):
         return {k: getattr(self.place, k) for k in LOOK if k != "solid"} | {"solid": self.move(self.place.solid)}
 
+    def planted(self, trees):
+        """Where the trees stand: a little into the ground."""
+        return [(x, getattr(self.place, "soil", lambda x, z: 0.0)(x, z) - 0.04, z) for x, z in trees]
+
     def turn(self, key):
         """A door has opened or a roof has lifted."""
         look = self.looks[key]
         self.t_map.patch(self.pieces[self.key, key])
         self.place.__dict__.update(look)
         self.m_world.set(look["solid"])
-        self.trees = np.array([(x, -0.04, z) for x, z in look["trees"]], np.float32).reshape(-1, 3) + self.at
+        self.trees = np.array(self.planted(look["trees"]), np.float32).reshape(-1, 3) + self.at
         self.cuts, self.lit, self.key = look["cuts"], False, key
 
     def stand_up(self, place, pal, picture=None):
@@ -496,7 +500,7 @@ class TownScene(Scene):
             q = self.parts[name] = self._new_part(name, place)
         t.roof = roof
         q.place.set_state(t)
-        q.fill(q.place.paint(t, tiles, pal), q.place.tree_picture(pal), [(x, -0.04, z) for x, z in q.place.trees])
+        q.fill(q.place.paint(t, tiles, pal), q.place.tree_picture(pal), q.planted(q.place.trees))
         q.stand_up(q.place, pal)
         q.key = key
         return q
@@ -591,7 +595,7 @@ class TownScene(Scene):
             place, picture, tree, cut = got
             place.words = self.atlas.words(name[0])
             new = self.parts[name] = self._new_part(name, place)
-            new.fill(picture, tree, [(x, -0.04, z) for x, z in place.trees])
+            new.fill(picture, tree, new.planted(place.trees))
             new.stand_up(place, None, cut)
             new.key = about[1]
             new.looks[about[1]] = new.look()
