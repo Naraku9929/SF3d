@@ -359,6 +359,7 @@ class TownScene(Scene):
                             c = [(xa - PAD, max(A, lo), za - PAD), (xa - PAD, lo, za - PAD), (xb - PAD, lo, zb - PAD), (xb - PAD, max(B, lo), zb - PAD)]
                             w = [t(0, 0), t(0, .98), t(1, .98), t(1, 0)] if (v // C) % 2 == 0 else [t(1, 0), t(1, .98), t(0, .98), t(0, 0)]
                             out += [(*c[e], *n, *w[e]) for e in (0, 1, 2, 0, 2, 3)]
+        side = self._gable(p, gone, own) if p.cover.any() else np.zeros((0, 8), np.float32)
         # where a wall or a rock was taken away the ground shows the top of that wall: draw it like the nearest square one can walk on
         R = np.zeros((p.H, p.W), bool)
         for m in (p.raised, p.hung, p.cover, p.stub, p.lone, p.rock[:-1, :-1] > 0.05, p.box > 0):
@@ -400,7 +401,58 @@ class TownScene(Scene):
                     out += [(*c[e], *((s, 0, 0) if d == 0 else (0, 0, s)), *t[e]) for e in (0, 1, 2, 0, 2, 3)]
         if not hasattr(q, "m_bank"):
             q.m_bank = gl.Mesh((3, 3, 2))
-        q.m_bank.set(q.move(np.array(out, np.float32).reshape(-1, 8)))
+        q.m_bank.set(q.move(np.concatenate([np.array(out, np.float32).reshape(-1, 8), side])))
+
+    @staticmethod
+    def _gable(p, gone, own):
+        """Where a room stands in a roof that is higher than its walls, the roof ends in a side laid with tiles, down to the eaves."""
+        none = np.zeros((0, 8), np.float32)
+        T = np.asarray(p.solid).reshape(-1, 3, 8)
+        T = T[T[:, 0, 4] > 0.2][:, :, :3]
+        T = T[T[:, :, 1].max(1) > p.high + 0.1].astype(float)
+        v, u = (np.clip(np.floor(T[:, :, k].mean(1)).astype(int) + PAD, 0, n - 1) for k, n in ((2, p.H), (0, p.W)))
+        T = T[p.cover[v, u]]
+        cut = np.zeros((2,) + gone.shape, bool)
+        cut[0][:, 1:], cut[1][1:] = gone[:, 1:] != gone[:, :-1], gone[1:] != gone[:-1]
+        if not len(T) or not own.any():
+            return none
+        many = np.pad((cut[0] | cut[1]).reshape(p.H, 8, p.W, 8).any((1, 3)).cumsum(0).cumsum(1), ((1, 0), (1, 0)))        # only what lies over a cut
+        (z0, x0), (z1, x1) = ([np.clip(np.floor(f(T[:, :, k], axis=1) + e).astype(int) + PAD + n, 0, m) for k, m in ((2, p.H), (0, p.W))]
+                              for f, e, n in ((np.min, -0.02, 0), (np.max, 0.02, 1)))
+        T = T[many[z1, x1] - many[z0, x1] - many[z1, x0] + many[z0, x0] > 0]
+        if not len(T):
+            return none
+        a, b, c = T[:, 0], T[:, 1], T[:, 2]
+        area = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (b[:, 2] - a[:, 2])
+        a, b, c, area = (m[np.abs(area) > 1e-6] for m in (a, b, c, area))
+
+        tile = (getattr(p, "sides", None) or {}).get(0)
+        if tile is None:
+            tile = np.argwhere(p.cover & p.light)[0] if (p.cover & p.light).any() else np.argwhere(p.cover)[0]
+        X, Y, low, out = float(p.sx[tuple(tile)]), float(p.sy[tuple(tile)]), p.high - 0.1, []
+        roofed = np.kron(p.cover, np.ones((8, 8), bool))
+        for d in (0, 1):
+            j, i = np.nonzero(cut[d] & (roofed | np.roll(roofed, 1, 1 - d)))
+            s = np.where(gone[j, i], 1.0, -1.0)           # it faces the room
+            x0, z0 = i / 8 - PAD - (0.01 * s if d == 0 else 0), j / 8 - PAD - (0.01 * s if d else 0)         # just on the side of the roof that stays
+            x1, z1 = x0 + 0.125 * d, z0 + 0.125 * (1 - d)
+            high = []
+            for x, z in ((x0 + 0.02 * d, z0 + 0.02 * (1 - d)), (x1 - 0.02 * d, z1 - 0.02 * (1 - d))):
+                x, z = x[:, None], z[:, None]
+                f = ((x - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (z - a[:, 2])) / area
+                g = ((b[:, 0] - a[:, 0]) * (z - a[:, 2]) - (x - a[:, 0]) * (b[:, 2] - a[:, 2])) / area
+                on = (f > -1e-3) & (g > -1e-3) & (f + g < 1.001)
+                high.append(np.where(on, a[:, 1] + f * (b[:, 1] - a[:, 1]) + g * (c[:, 1] - a[:, 1]), 0.0).max(1, initial=0.0))
+            ya, yb = high
+            n, f = np.stack([s * (d == 0), s * 0, s * d], 1), ((j if d == 0 else i) % 8) / 8
+            for y0 in np.arange(low, max(ya.max(initial=0), yb.max(initial=0)), 1.0):
+                m = (np.minimum(ya, yb) > low + 0.02) & (np.maximum(ya, yb) > y0)
+                A, B, e = np.clip(ya, y0, y0 + 1)[m], np.clip(yb, y0, y0 + 1)[m], np.full(m.sum(), y0)
+                q = [np.stack(v, 1) for v in ((x0[m], A, z0[m]), (x0[m], e, z0[m]), (x1[m], e, z1[m]), (x1[m], B, z1[m]))]
+                t = [np.asarray(p.uv(np.float32(X + 0.02 + 0.96 * (f[m] + k)), np.float32(Y + 0.02 + 0.96 * v)), np.float32).reshape(-1, 2)
+                     for k, v in ((0, y0 + 1 - A), (0, 0 * e + 1), (0.125, 0 * e + 1), (0.125, y0 + 1 - B))]
+                out.append(np.stack([np.concatenate([q[k], n[m], t[k]], 1) for k in (0, 1, 2, 0, 2, 3)], 1).reshape(-1, 8))
+        return np.concatenate(out).astype(np.float32) if out else none
 
     @staticmethod
     def _gone(q, x, y, z):
