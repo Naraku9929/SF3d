@@ -55,7 +55,8 @@ RAISED = {(13, 8): 2.6, (7, 2): hillside.ABOVE}                                 
 OUTSIDE = ((13, 8), (7, 2))                                    # up there the rooms below are under the roof
 BURIED = {4: (1, 2), 28: (1,), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3), 34: (1,)}                # far below the ground, or wide: there the place above them is not shown at all
 # corners of a map left black, and the block to lay there instead
-PATCH = {36: [(22, 47, 33, 49, 0x8315), (19, 49, 33, 55, 0x8315), (19, 55, 33, 65, 0x8002)]}
+PATCH = {28: [(0, 5, 3, 6, 0x34)],                       # grass from the road of the village to the first ledge (see quarry.py)
+         36: [(22, 47, 33, 49, 0x8315), (19, 49, 33, 55, 0x8315), (19, 55, 33, 65, 0x8002)]}
 DARK = (11, 15, 16, 17, 26, 27, 34, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
 INSIDE = {0: (1, 2, 3, 4, 5), 7: (1, 2, 3, 4, 5, 6, 7, 8, 9), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
 

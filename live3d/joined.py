@@ -5,13 +5,15 @@ Where the teleport table (table_MapTeleports, sf1-03) joins two maps by a row of
 laid out here in one shared world: a map's square (x, y) is world square (x + ox, y + oy).
 """
 import numpy as np
+import quarry
 from town import Town
 
 # Guardiana castle, town, ruined town: the road (17..19, 34..36) of one is (25..27, 5..6) of the other, square for square.
 # Laid out like that the church would stand in the castle's grounds, so the town is four rows further south and the road that much longer.
 # Alterone and its castle: the town only draws a small picture of the castle's front. The real one is twice as wide, so
 # it stands behind a wider moat, and the drawbridge (21..22, 5..6) = (17..19, 28..29) is ten squares longer.
-GROUPS = [{0: (0, 0), 2: (-8, 33), 3: (-8, 33)}, {4: (0, 0), 5: (3.5, -33)}]
+# The quarry lies where the road out of Bustoke leads east, on the same mountain (the user's wish; the game has the overworld in between).
+GROUPS = [{0: (0, 0), 2: (-8, 33), 3: (-8, 33)}, {4: (0, 0), 5: (3.5, -33)}, {7: (0, 0), 28: quarry.AT}]
 SEAM = {0: (16, 33, 21, 38), 2: (24, 4, 29, 8), 3: (24, 4, 29, 8), 4: (20, 4, 24, 8), 5: (16, 27, 21, 31)}  # where one walks over
 RUINED = 0x9C5A                                      # bit 7: the game loads map 3 where the table says 2 (sub_12D74)
 ISLANDS = {0: [(36, 0, 64, 49), (0, 35, 12, 49)], 2: [(45, 0, 59, 13)], 3: [(45, 0, 59, 13)], 4: [(47, 0, 72, 48)], 5: [(36, 0, 70, 35)]}  # rooms drawn beside the real map
@@ -72,6 +74,9 @@ def outdoors(t):
 
 def share(number, current, x, y):
     """Which squares each map draws -> (ground, walls). No spot is drawn by both, so nothing changes as Max walks over."""
+    if number in (7, 28):
+        own = quarry.inside(x, y) if number == 28 else ~quarry.inside(x - quarry.AT[0], y - quarry.AT[1])
+        return own, own
     if number in (4, 5):
         # one row of the castle's own bridge reaches over to where the town's begins
         own = (y >= 0) | (y == -1) & ((x < 20) | (x > 23)) if number == 4 else (y <= 31) | (y == 32) & (x >= 16) & (x <= 20)

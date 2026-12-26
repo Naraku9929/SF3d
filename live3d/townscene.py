@@ -277,7 +277,7 @@ class TownScene(Scene):
         self.name = part.name
         self.origins = {r: (q.at, q.place) for r, q in zip(rooms, now)}
         self._open_up(k, room)
-        if new and self.out:  # and get everything ready for walking over there, while the screen is still dark
+        if new and self.out and k in joined.SEAM:  # and get everything ready for walking over there, while the screen is still dark
             for q in near:
                 next_door(q, q)
                 self._part(town, tiles, pal, q)

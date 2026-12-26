@@ -5,6 +5,7 @@ The ledges are read from the map; how high each lies is made up, about one squar
 else, houses and people included, is built as if the ground were flat and then lifted by as much as the ground below it."""
 import numpy as np
 
+import quarry
 from abbey import Faces
 
 NUMBER = 7
@@ -17,10 +18,11 @@ HOUSE, ROOM = 2, [(67, 32, 68, 38), (68, 30, 73, 38), (73, 36, 75, 38)]   # the 
 ABOVE = SUMMIT - TOP - 1.9                               # so much higher than the cave below it than one floor
 MORE = 14                                                # the mountain goes on so many squares beyond what the map's own picture is padded with
 # squares that lie level: left, top, right, bottom, height
-LEDGES = [(6, 6, 18, 13, TOP), (17, 7, 21, 9, TOP), (10, 16, 21, 17, YARD), (11, 20, 27, 21, UPPER), (11, 21, 21, 22, UPPER), (22, 19, 28, 21, UPPER),
+LEDGES = [(10, 6, 18, 13, TOP), (9, 7, 10, 13, TOP), (8, 8, 9, 13, TOP), (7, 9, 8, 13, TOP), (6, 10, 7, 13, TOP), (5, 11, 6, 11, TOP), (17, 7, 21, 9, TOP), (10, 16, 21, 17, YARD), (11, 20, 27, 21, UPPER), (11, 21, 21, 22, UPPER), (22, 19, 28, 21, UPPER),
           (11, 27, 29, 28, MAIN), (20, 28, 28, 29, MAIN), (22, 26, 28, 27, MAIN), (30, 23, 35, 24, SIDE), (5, 22, 9, 24, SMALL), (3, 16, 6, 18, PATCH),
           (6, 30, 9, 33, LOW), (6, 32, 15, 33, LOW), (8, 33, 13, 34, LOW), (21, 32, 28, 33, LOW), (22, 33, 26, 34, LOW), (30, 31, 33, 32, LOW),
           (37, 28, 42, 29, MAIN), (29, 11, 34, 13, TOP), (16, -12, 23, -4, SUMMIT), (23, -6, 24, -4, SUMMIT)]
+BRINK = {(9, 6), (8, 7), (7, 8), (6, 9), (5, 10)}         # where the ground ends in the middle of a square, from its left front to its right back corner
 # what climbs, corner by corner: columns, then the height at each row
 CLIMBS = [((8, 9), {12: TOP, 23: SMALL}), ((13, 14), {17: YARD, 20: UPPER}), ((21, 22), {21: UPPER, 27: MAIN}), ((23, 24), {29: MAIN, 32: LOW}), ((30, 31), {25: SIDE, 31: LOW}),
           ((27, 28, 29), {13: TOP - .3, 19: UPPER}), ((28,), {24: SIDE - .2, 26: MAIN}), ((29,), {24: SIDE, 26: MAIN + .5}), ((35, 36), {23: SIDE, 26: MAIN + .6}),
@@ -31,9 +33,24 @@ SIGN = (25, 33)
 CAVES = {(17, 6): TOP, (18, 19): UPPER, (13, 26): MAIN, (17, 26): MAIN, (25, 25): MAIN, (13, 31): LOW, (32, 30): LOW, (6, 21): SMALL}
 MASONRY = (0x303, 0x304)
 HOLLOW, LINTEL = 2.6, 2.0
+RANGE = -8                                               # so far east do the mountains on the horizon reach
+SNOW, GREY, BLUE, MOSS = (.6, 26.35), (.62, 26.39), (.5, 27.5), (1.6, 26.63)   # their colours, as they are drawn there
+FOREST = (1, 34)                                          # a square of the forest below
 ROCK = (36, 38)                                           # plain rock, two squares by two
-EAST, SOUTH, NORTH = 54, 41, -24                          # where the mountain ends
+EAST, SOUTH, NORTH = 82, 41, -24                          # where the mountain ends
+TREAD, RISER = (0, 5), (5, 8)                              # rows of one step as it is drawn
 STONE = (14.1, 14.08, 14.9, 14.5)
+
+
+def _range(x, y):
+    """How high the mountains in the west are: one peak after the other, in three rows that overlap."""
+    high = 0
+    for k in range(-6, 12):
+        px, py, top = -17 + 2.2 * np.sin(k * 2.4), 8.5 * k + 2 * np.sin(k * 5.1), 10 + 2.5 * np.sin(k * 3.7)
+        for a, b, c in ((px, py, top), (px + 2.5, py + 4.2, top * .62)):
+            d = np.hypot((x - a) * 1.05, (y - b) * .8)
+            high = max(high, c - 1.35 * d + .5 * np.sin(x * 2.3 + y * 1.7) + .35 * np.sin(y * 4.1 - x))
+    return max(high, 0)
 
 
 class Hills:
@@ -41,6 +58,7 @@ class Hills:
         """base: the block of every square. sky, wood: which squares of the padded map show the open sky and the forest below."""
         self.pad, (h, w) = pad + MORE, base.shape
         sky, wood, pad = np.pad(sky, MORE, "edge"), np.pad(wood, MORE, "edge"), self.pad
+        sky[:, 42 + pad :] = wood[:, 42 + pad :] = False      # the rooms drawn over there are not part of the view
         self.H, self.W, self.w = h + 2 * pad, w + 2 * pad, w
         far = sky | wood
         for k in range(5):                                # the cliff goes down over that many squares
@@ -54,11 +72,14 @@ class Hills:
             for b in (0, 1):
                 fixed[a : a + self.H, b : b + self.W] |= far
         Y, X = np.mgrid[0 : self.H + 1, 0 : self.W + 1] - pad
-        fixed |= (X >= EAST) | (Y >= SOUTH) | (Y <= NORTH)
+        fixed |= (X >= EAST) | (Y >= self.foot(X)) | (Y <= NORTH)
 
         def pin(x, y, high):
             z[y + pad, x + pad], fixed[y + pad, x + pad] = high, True
 
+        for y in range(-self.pad, self.H + 1 - self.pad):  # the range on the horizon in the west
+            for x in range(-self.pad, RANGE + 1):
+                pin(x, y, _range(x, y) if x > -self.pad else 0)
         for x in range(11, 34):
             pin(x, 0, min(CREST, CREST - 1.6 * (13 - x)))
         for y in range(-3, 4):                            # the very top, beside the house
@@ -75,9 +96,8 @@ class Hills:
             for y in range(min(rows), max(rows) + 1):
                 for x in xs:
                     pin(x, y, np.interp(y, list(rows), list(rows.values())))
-        for x in range(42, EAST):
-            for y in (28, 29):
-                pin(x, y, MAIN * (EAST - x) / (EAST - 41))
+        for x, y, high in quarry.edge():
+            pin(x, y, high)
         self.flat = {}
         for (x, y), high in CAVES.items():
             for u in (x, x + 1):
@@ -109,11 +129,23 @@ class Hills:
             c[y + pad, x + pad] = high
         self.corner = c                                   # of every square: back left, front left, front right, back right
         self.mine = (c.max(-1) > .02) | (np.pad(np.ones((h, w), bool), pad) & (X[:-1, :-1] < 42) & ~sky & ~wood)
-        self.mine &= (Y[:-1, :-1] < SOUTH) & (X[:-1, :-1] < EAST)
+        x, y = X[:-1, :-1], Y[:-1, :-1]
+        self.mine &= (y < self.foot(x)) & (x < EAST) & ~quarry.inside(x - quarry.AT[0], y - quarry.AT[1])
+        self.woods = np.ones(self.mine.shape, bool)       # the forest past what the map is padded with
+        self.woods[MORE:-MORE, MORE:-MORE] = False
+        self.woods |= sky | (x < 0)
+        self.woods |= x >= 42                             # and in place of the rooms drawn over there
+        self.woods &= ~quarry.inside(x - quarry.AT[0], y - quarry.AT[1]) & (y >= NORTH) & ((x < 42) | (y >= SOUTH) | (x >= EAST)) & ~self.mine
         self.wild = sky | wood | (X[:-1, :-1] >= 42) | (Y[:-1, :-1] < 0) | (np.pad(base, pad, "edge") == 5)
         self.shut, self.ready = set(), None
         inner = np.s_[MORE:-MORE, MORE:-MORE]
+        self.mine |= self.woods
         self.here, self.bare = self.mine[inner], (self.mine & self.wild)[inner]   # for the squares of the padded map alone
+
+    @staticmethod
+    def foot(x):
+        """The row where the mountain ends: further south under the quarry."""
+        return np.where(x < -5, 999, np.where(x < 38, SOUTH, np.where(x < quarry.AT[0] + quarry.WIDE, quarry.AT[1] + 21, quarry.AT[1] + 27)))
 
     def soil(self, x, z):
         """How high the ground lies at a spot, or at many."""
@@ -148,9 +180,18 @@ class Hills:
         off = self.here & ~house & ~trees
         place.kind[off] = 0
         Y, X = np.mgrid[0 : house.shape[0], 0 : house.shape[1]] - p
-        wood = ~self.here & ((X >= 40) | (Y >= SOUTH) & (X >= 0))
+        wood = ~self.here & ((X >= 40) | (Y >= SOUTH) & (X >= 0)) & ~quarry.inside(X - quarry.AT[0], Y - quarry.AT[1])
         place.kind[wood], place.built[wood] = 2, True     # beyond its foot: the forest
         place.built[self.here] = False
+
+    @staticmethod
+    def shade(x, z, high):
+        """The colour of a bit of the far mountains: snow on top, then bare rock, and woods here and there."""
+        high += .9 * np.sin(x * 5.3 + z * 2.9) + .7 * np.sin(z * 7.7 - x * 3.1)
+        return SNOW if high > 7.6 else GREY if high > 6 else MOSS if np.sin(x * .7 + z * .45) > .25 else BLUE
+
+    def more_trees(self):
+        return [(x - self.pad + .5, y - self.pad + .97) for y, x in np.argwhere(self.woods)]
 
     def lift(self, parts):
         out = []
@@ -163,11 +204,13 @@ class Hills:
     def art(self, x, y):
         """The picture of a square of ground: left and top edge."""
         p = self.pad
+        if self.woods[y + p, x + p]:
+            return FOREST
         if self.wild[y + p, x + p]:
-            if y == 28 and x >= 42:
-                return 40 + x % 2, 28
             if x == 35 and y < 5:
                 return 35, 5
+            return ROCK[0] + x % 2, ROCK[1] + y % 2
+        if x == 3 and y >= 26:                            # where the drawing has the forest showing past the cliff
             return ROCK[0] + x % 2, ROCK[1] + y % 2
         return x, y
 
@@ -187,6 +230,8 @@ class Hills:
         blocked = place.first_kind != 0
         P, T, N = [], [], []
         e = .02
+        sand = (place.art_now == 10).reshape(place.h, 24, place.w, 24).mean((1, 3))
+        sandy = {(int(x), int(y)) for y, x in np.argwhere(sand > .08)}
         for y, x in np.argwhere(self.mine):
             X, Y, c = x - p, y - p, C[y, x]
             u, v = self.art(X, Y)
@@ -196,18 +241,28 @@ class Hills:
             elif plain:
                 u, v = ROCK[0] + X % 2, ROCK[1] + Y % 2
             stone = plain and (X, Y) not in CAVES or self.wild[y, x] or 0 <= Y < blocked.shape[0] and 0 <= X < blocked.shape[1] and blocked[Y, X] and (X, Y) not in self.flat and (X, Y) != SIGN
+            stone &= not self.woods[y, x]
             u += 0 if stone else w
             level = (X, Y) in self.flat
             down, over = max(abs(c[1] - c[0]), abs(c[2] - c[3])), max(abs(c[3] - c[0]), abs(c[2] - c[1]))
-            m, n = (max(1, round(min(down, 6) / 1.3)), max(1, round(min(over, 6) / 1.3))) if stone and not level else (1, 1)
+            brink = (X, Y) in BRINK
+            m, n = (max(1, round(min(down, 6) / 1.3)), max(1, round(min(over, 6) / 1.3))) if stone and not level and not brink else (1, 1)
             quad = lambda q, a, b: (q[0] * (1 - a) + q[3] * a) * (1 - b) + (q[1] * (1 - a) + q[2] * a) * b
             s = np.array([smooth[y, x], smooth[y + 1, x], smooth[y + 1, x + 1], smooth[y, x + 1]])
             for j in range(m):
                 for i in range(n):
                     at = [((i + a) / n, (j + b) / m) for a, b in ((0, 0), (0, 1), (1, 1), (1, 0))]
                     P.append([(X + a, quad(c, a, b), Y + b) for a, b in at])
-                    T.append([(u + e + a * (1 - 2 * e), v + e + b * (1 - 2 * e)) for a, b in ((0, 0), (0, 1), (1, 1), (1, 0))])
+                    if X <= RANGE and not self.woods[y, x]:
+                        T.append([self.shade(X + (i + .5) / n, Y + (j + .5) / m, float(quad(c, (i + .5) / n, (j + .5) / m)))] * 4)
+                    else:
+                        if j and stone and (X, Y) in sandy:   # the edge of a ledge is drawn once, not over and over down the cliff
+                            u, v = ROCK[0] + X % 2, ROCK[1] + (Y + j) % 2
+                        T.append([(u + e + a * (1 - 2 * e), v + e + b * (1 - 2 * e)) for a, b in ((0, 0), (0, 1), (1, 1), (1, 0))])
                     N.append([(0, 1, 0) if level else quad(s, a, b) for a, b in at])
+                    if brink:                             # folded along that line
+                        for q in (P, T, N):
+                            q[-1] = q[-1][1:] + q[-1][:1]
             # where the square beside it lies lower, its side shows
             for d, (g, h), across in (((0, 1), (1, 2), (0, 3)), ((0, -1), (3, 0), (2, 1)), ((1, 0), (2, 3), (1, 0)), ((-1, 0), (0, 1), (3, 2))):
                 j, i = y + d[1], x + d[0]
@@ -299,3 +354,47 @@ def alone(place, pad):
     for m in (place.raised, place.cover, place.lone, place.stub, place.hung, place.leaf):
         m &= house & keep
     place.kind[~keep] = 0
+
+
+class Climb:
+    """The long staircase inside the mountain, from the cave behind the king up to the house on the summit (room 1). The room is built
+    level and then leans up along its stairs, walls and all."""
+    ROOM, COLUMN, TOP_ROW, FOOT_ROW, PER_ROW = 1, 56, 29, 39, 3
+
+    def __init__(self, place, pad):
+        self.pad = pad
+        place.hole = np.zeros((place.H, place.W), bool)
+        place.hole[self.TOP_ROW + pad : self.FOOT_ROW + pad, self.COLUMN + pad] = True
+        self.bare = np.zeros_like(place.hole)
+
+    def under(self, x, z):
+        return ABOVE * np.clip((self.FOOT_ROW - np.asarray(z, float)) / (self.FOOT_ROW - self.TOP_ROW), 0, 1)
+    soil = under
+
+    def stand(self, x, y):
+        return float(self.under(x, y + .5))
+
+    def clear(self, place, town):
+        pass
+
+    def paint(self, *pictures):
+        pass
+
+    def lift(self, parts):
+        out = []
+        for v in parts:
+            v = np.array(v, np.float32)
+            v[:, 1] += self.under(v[:, 0], v[:, 2])
+            out.append(v)
+        return out
+
+    def build(self, place):
+        k, x, n = Faces(place), self.COLUMN, self.PER_ROW
+        for i in range((self.FOOT_ROW - self.TOP_ROW) * n):
+            z0 = self.TOP_ROW + i / n
+            z1, h, low = z0 + 1 / n, float(self.under(x, z0)), float(self.under(x, z0 + 1 / n))
+            v = self.TOP_ROW + (i % n) / n
+            art = lambda t, d: [(x + .01, v + t / 24), (x + .01, v + d / 24), (x + .99, v + d / 24), (x + .99, v + t / 24)]
+            k.face([(x, h, z0), (x, h, z1), (x + 1, h, z1), (x + 1, h, z0)], art(*TREAD), (0, 1, 0))
+            k.face([(x, h, z1), (x, low, z1), (x + 1, low, z1), (x + 1, h, z1)], art(*RISER), (0, 0, 1))
+        return k.done()

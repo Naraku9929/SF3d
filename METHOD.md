@@ -34,7 +34,10 @@ A second grid holds the roof picture, the door picture and the event of each squ
 neighbouring maps from the ROM by the game's own routines, run in a separate small 68000 (`unpack.py`, with the Unicorn emulator), and `overland.py` and `joined.py` lay maps side by side:
 
 * the seven overworld maps become one land,
-* a town and its castle become one place. The game's table of exits says which squares coincide.
+* a town and its castle become one place. The game's table of exits says which squares coincide,
+* the quarry of the mountain battle lies at the end of Bustoke's east road (`quarry.py`). That place is made up: in the game the overworld lies between them.
+* west of Bustoke the drawing shows sky with peaks along the bottom: a view into the distance. In 3D that is a forest far below and a made-up range of mountains behind it (`_range` in `hillside.py`). The edge of the ground there runs slantwise through its squares, so those squares are folded along it.
+* a long staircase in a room of its own (`Climb` in `hillside.py`): the room is built level and then leans up along its stairs, walls and all, so that its top meets the room above.
 
 `storeys.py` does the same for rooms. The console kept upper floors and cellars on empty squares of the same map. A staircase stands on the same
 square on both floors, so the table of teleports is enough to hang every room above, below or behind the place it is entered from.

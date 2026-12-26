@@ -470,8 +470,8 @@ class Place:
         self.field = (np.isin(plain, FIELD.get(self.number, FIELD[0]))).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) > 0.5
         self._water(town, tiles)
         self._tree(tiles)
-        if (self.number, room) == (hillside.NUMBER, hillside.HOUSE):
-            self.bank = np.zeros_like(self.bank)          # what is blue round the house on the summit is sky
+        if self.number == hillside.NUMBER:
+            self.bank = np.zeros_like(self.bank)          # what is blue beside the mountain is sky
         self.hills = None
         if self.number == hillside.NUMBER and not room:
             blue = np.isin(plain, (2, 3, 10, 13, 15)).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) < 0.1
@@ -481,6 +481,8 @@ class Place:
             wood[24 + PAD :, : 3 + PAD] = True            # and the hills on the horizon above it
             self.hills = hillside.Hills(n, here == WATERY, wood, PAD)
             self.hole = self.hills.here
+        elif (self.number, room) == (hillside.NUMBER, hillside.Climb.ROOM):
+            self.hills = hillside.Climb(self, PAD)
         elif self.number in levels.MAPS and not room:
             self.hills = levels.Levels(self.number, PAD, ground, plain)
             self.hills.dry(self.bank)
@@ -875,6 +877,8 @@ class Place:
         self._flights(town)
         self._mesh(town)
         self.trees = [(x - PAD + 0.5, y - PAD + 0.97) for y, x in np.argwhere((self.kind == TREE) & ~(self.hills.bare if self.hills else False) & ~self.cover & ~self.raised & (self.own | (self.number not in ALONE)))]
+        if hasattr(self.hills, "more_trees"):
+            self.trees += self.hills.more_trees()
         self.cuts = []                                    # where each stands, and which picture; people step in front of those they can walk to
         if self.standing.any():
             free = (town.a & 0x8000) == 0

@@ -13,15 +13,17 @@ GROUND, WATERY, TREE, WALL, LOW, ROCK, VOID = range(7)
 
 
 class Spec:
-    def __init__(self, floors, stairs=(), flat=(), falls=(), cliffs=(), stone=None, walls=(), rooms=None, built=(), bare=False, deep=None, doors=(), sea=None, rest=None):
+    def __init__(self, floors, stairs=(), flat=(), falls=(), cliffs=(), stone=None, walls=(), rooms=None, built=(), bare=False, deep=None, doors=(), sea=None, rest=None, crag=None):
         """floors: (x, y, height) of one square of each level. stairs: left, top, right, bottom, height at the top edge, at the bottom edge.
         flat: left, top, right, bottom, height of squares that are set by hand. falls: water that falls, given like stairs.
+        crag: left, top, right, bottom of ground that falls off as bare rock, and the first of 4 x 2 squares with the picture of it.
         cliffs: more squares of bare rock. stone: a square whose picture covers the sides nobody has drawn.
         walls: like flat, for the walls of houses. built: left, top, right, bottom of what looks like rock and is none.
         bare: all that nobody can walk on, and is not built, is rock or sloping wall. deep: how far down black squares lie. sea: how high all other water lies. rest: and all other ground.
         doors: (x, y) of ways into the rock, which stand up. Stairs with an "x" at the end climb sideways: height at the left, at the right. rooms: how high the squares lie from which stairs lead to other rooms."""
         self.floors, self.stairs, self.flat, self.falls = floors, stairs, flat, falls
         self.cliffs, self.stone, self.walls, self.rooms = cliffs, stone, walls, rooms or {}
+        self.crag = crag
         self.built, self.bare, self.deep, self.doors, self.sea, self.rest = built, bare, deep, doors, sea, rest
 
 
@@ -69,7 +71,7 @@ def _mountain():                                          # the fight on the sid
     A, B, U, T, G = 3.0, 4.0, 6.9, 5.7, 8.8
     return Spec([(8, 5, G), (10, 12, T), (18, 8, U), (19, 12, T), (18, 18, A), (8, 17, B), (10, 24, 0), (3, 26, 0), (2, 24, 0)],
                 [(6, 0, 7, 2.67, 12.2, G), (5, 6.67, 7, 9.67, G, T), (19, 9.67, 20, 10.67, U, T), (17, 12.67, 19, 15.67, T, A), (8, 18.67, 9, 22.67, B, 0), (14, 20.67, 15, 23.67, A, 0)],
-                [(-12, -12, 36, 0, 12.2), (18, 0, 24, 3, 12.2), (22, 3, 24, 5, 12.2), (0, 0, 2, 2, 12.2), (0, 26, 24, 42, 0), (-12, 26, 36, 54, 0), (-12, 21, 0, 26, 0)], bare=True, doors=[(10, 22)])
+                [(-12, -12, 36, 0, 12.2), (18, 0, 24, 3, 12.2), (22, 3, 24, 5, 12.2), (0, 0, 2, 2, 12.2), (0, 5, 3, 6, G), (0, 26, 24, 42, 0), (-12, 26, 36, 54, 0), (-12, 21, 0, 26, 0)], bare=True, doors=[(10, 22)])
 
 
 def _throne():                                            # the last castle: the throne on its platform, the carpet before it, and two small rooms one climbs into
@@ -119,9 +121,9 @@ def _spring():                                            # the cave with the wa
 
 
 def _islands():                                           # the lake within the big island lies far below the sea, which falls down into it
-    L, S = -2.8, .8                                       # and the houses beside it stand on stilts
-    return Spec([(15, 46, L), (22, 44, L), (18, 48, L), (10, 14, 0), (24, 40, 0), (30, 41, 0), (12, 52, 0)],
-                [(22, 38.67, 23, 43, 0, L), (25, 42, 26, 44, 0, L), (27, 23, 28, 25, S, 0), (33, 23.33, 34, 25, S, 0), (41, 18, 42, 20, S, 0), (42, 28, 43, 30, S, 0)], falls=[(18, 37, 19, 42, 0, L), (9, 43, 10, 45, 0, L)], sea=0, rest=0, stone=(25, 23),
+    L, S, R = -2.8, .8, 3.0                               # the houses beside it stand on stilts; R: the rim behind the shrine in the sand
+    return Spec([(15, 46, L), (22, 44, L), (18, 48, L), (10, 14, 0), (24, 40, 0), (30, 41, 0), (12, 52, 0), (60, 21, R), (55, 25, R), (65, 21, R), (70, 23, R), (60, 30, 0), (69, 30, 0), (53, 28, 0)],
+                [(22, 38.67, 23, 43, 0, L), (25, 42, 26, 44, 0, L), (27, 23, 28, 25, S, 0), (33, 23.33, 34, 25, S, 0), (41, 18, 42, 20, S, 0), (42, 28, 43, 30, S, 0), (68, 23.33, 69, 30, R, 0)], falls=[(18, 37, 19, 42, 0, L), (9, 43, 10, 45, 0, L)], sea=0, rest=0, stone=(25, 23), crag=(52, 20, 72, 28, 60, 25),
                 cliffs=[(24, 24, 30, 25), (32, 24, 39, 25), (39, 19, 45, 20), (40, 29, 45, 30)], walls=[(24, 18, 30, 24, S), (32, 17, 39, 24, S), (39, 13, 45, 19, S), (40, 23, 45, 29, S)])
 
 
@@ -440,6 +442,20 @@ class Levels:
                 lo = np.minimum(other[y, x], hi)
                 f = [(X, Y), (X, Y + 1), (X + 1, Y + 1), (X + 1, Y)]
                 (ax, az), (bx, bz) = f[g], f[h]
+                g_ = self.spec.crag
+                if g_ and g_[0] <= X < g_[2] and g_[1] <= Y < g_[3] and self.known[y, x] and (hi - lo).max() > .6:
+                    n = 4
+                    out = lambda q: (0, .16, .24, .36, .5)[q]
+                    for q in range(n):                    # it leans out, and its ends go round the corners
+                        o0, o1 = out(q), out(q + 1)
+                        t, s = (g_[4] + (Y if d[0] else X) % 4, g_[5] + q // 2), .5 * (q % 2)
+                        w = np.sign([bx - ax, bz - az])
+                        at = lambda px, pz, e, o: (px + d[0] * o + w[0] * e * o, pz + d[1] * o + w[1] * e * o)
+                        a0, a1 = hi + (lo - .4 - hi) * q / n, hi + (lo - .4 - hi) * (q + 1) / n
+                        P0, P1, P2, P3 = at(ax, az, -1, o0), at(ax, az, -1, o1), at(bx, bz, 1, o1), at(bx, bz, 1, o0)
+                        k.face([(P0[0], a0[0], P0[1]), (P1[0], a1[0], P1[1]), (P2[0], a1[1], P2[1]), (P3[0], a0[1], P3[1])],
+                               [(t[0] + .02, t[1] + s + .02), (t[0] + .02, t[1] + s + .48), (t[0] + .98, t[1] + s + .48), (t[0] + .98, t[1] + s + .02)], (d[0], .3, d[1]))
+                    continue
                 sx, sy = self.spec.stone or (int(place.sx[y, x]), int(place.sy[y, x]))
                 r = max(1, round(float((hi - lo).max())))
                 for q in range(r):
