@@ -7,8 +7,10 @@ how something looks; where people stand comes from memory alone.
 import numpy as np
 import belfry
 import breach
+import changer
 import bigtop
 import furniture
+import laboratory
 import pools
 import terraces
 import rounds
@@ -124,7 +126,7 @@ POSTS = {27: (ids("298 299 29a 29b 29c 29d 29e 29f 2a0 2a1 2cb 2cc 2cd 2fb 2fc 2
 BRICKS = ids("298 299 29a 29b 29c 29d 29e 2a3 2a4 2a5 2aa 2ae 2b0 2b4 2b6 2ba 2bd 2be 2bf 2c5 2cb 2d5 2d9 2da 2e0 2e1 2e8 303 304 326 327 328 339 33a 33b 33c 33d 33e 342 2ac 2af")
 VAULTS = {16: (5, 0x188), 17: (5, 0x2A7)}                                  # halls with nothing but black outside: a black picture, and their floor
 SCRAPS = {16: [(26, 15, 30, 29)], 17: [(13, 0, 16, 5)]}  # spare pieces drawn beside a place, for doors that open
-LENT = {(4, 11, 23): 0x2C1}                               # half hidden in the picture: drawn like another of its kind
+LENT = {(4, 11, 23): 0x2C1, **terraces.PIECES, **laboratory.PIECES, (13, *changer.SHELL): changer.WALL[1]}                               # half hidden in the picture: drawn like another of its kind
 FLAT = {38: [(18, 9)]}                                    # an anchor lying on the floor
 BARE = {37: 0x2D3}                                       # the plain floor, where it is not simply the nearest
 PLAIN_SIDES = (0, 5, 12, 15, 11, 38, 26, 27, 28)         # castles, tents and caves, whose sides are drawn otherwise
@@ -211,9 +213,11 @@ STANDING = {
 
 def marked(town):
     """Map 17 is never walked on, and does not mark its blocked squares: its walls are told by their pictures."""
+    from dataclasses import replace
+    if town.number == terraces.PLACE[0]:                  # and the pipe of map 13 is built, not drawn
+        return replace(town, a=terraces.without_pipe(town.a))
     if town.number != 17:
         return town
-    from dataclasses import replace
     return replace(town, a=np.where(np.isin(town.a & 0x3FF, BRICKS), town.a | 0x8000, town.a).astype(town.a.dtype))
 
 
@@ -245,6 +249,9 @@ class Place:
         for c in COUNTERS.get(self.number, ()):
             x = slice(int(c[0]), int(np.ceil(c[1])))
             self.counter[c[9] : c[10], x] = self.refloor[c[9] : c[11] + 1, x] = True
+        if self.number == changer.PLACE[0]:               # built by changer.py
+            for m in (self.counter, self.refloor):
+                changer.mark(m)
         self._furniture(town, plain)
         self.tent = self.number == bigtop.NUMBER and bigtop.up(n)
         if self.tent:                                     # the circus tent, built by bigtop.py
@@ -351,6 +358,8 @@ class Place:
         self.standing &= ~self.turned
         self.grey &= ~self.turned
         self.seats = {(x, y): rounds.SHAPES[name]["rings"][0][2] for name, x, y in self.rounds if name.startswith("stool") and not blocked[y, x]}
+        if self.number == changer.PLACE[0]:
+            self.seats.update(changer.SEATS)
         self.base_kind = self.first_kind = kind
         self.doors = ((town.a & 0x0C00) != 0) & (kind == WALL)  # shut now; see set_state
         ix, iy = np.clip(np.arange(self.W) - PAD, 0, self.w - 1), np.clip(np.arange(self.H) - PAD, 0, self.h - 1)
@@ -704,6 +713,19 @@ class Place:
             if self.joined and self.number != 5 and not self.room:
                 continue
             self.indoors[y0 + PAD : y1 + PAD, x0 + PAD : x1 + PAD] = True
+        if self.room:                                     # whatever the walls of a room enclose is inside, furniture or not
+            free, wall = ~self.raised, np.pad(self.raised, ((0, 0), (2, 2)))
+            l1, l2, r1, r2 = wall[:, 1:-3], wall[:, :-4], wall[:, 3:-1], wall[:, 4:]
+            way_in = self.keep & free & (l1 & r1 | l1 & r2 | l2 & r1)                        # a doorway, one or two squares wide
+            out = free & ~self.keep
+            while True:
+                p = np.pad(out, 1)
+                more = (p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:] | out) & free & ~way_in
+                if (more == out).all():
+                    break
+                out = more
+            self.indoors |= free & ~out
+            self.indoors |= self.raised & np.roll(self.indoors & free, -1, 0)              # and so is the front of the wall behind it
         for m in (self.raised, self.cover, self.lone):
             m &= self.keep
         self.stub &= self.own
@@ -766,6 +788,7 @@ class Place:
 
     def drawing(self, town, tiles, pal):
         """The texture, as colour numbers: the map as drawn | ground without standing things | a column of wall pictures."""
+        town = marked(town)
         from sf1state import draw_words
         w1 = self.words(town.a & (0x8FFF if town.open else 0xFFFF), town.b, town.roof)
         one = lambda k: self.words(np.array([[k]], np.uint16), np.zeros((1, 1), np.uint16), 0)
@@ -825,7 +848,11 @@ class Place:
                     m = np.isin(left[at], (0, 14))
                     if m.mean() > 0.4:
                         left[at][m] = left[v * SQ : v * SQ + SQ, u * SQ : u * SQ + SQ][m]
+        if self.number == changer.PLACE[0]:
+            changer.clean(left)
         self._floors(town, left, right, tiles)
+        if self.number == changer.PLACE[0]:
+            laboratory.clean(right)
         self._sweep(town, right)
         if self.hole.any():
             pools.floor(self, right)
@@ -1305,6 +1332,12 @@ class Place:
             parts += belfry.build(self)
         if (self.number, self.room) == terraces.PLACE:
             parts = terraces.build(self, town)
+        elif self.number == terraces.PLACE[0] and self.room in terraces.PIPE:
+            parts += terraces.pipe(self, PAD)
+        if self.number == 13 and not self.room:
+            parts += laboratory.build(self, PAD)
+        if (self.number, self.room) == changer.PLACE:
+            parts += changer.build(self)
         if (self.number, self.room) == shrine.PLACE:
             parts += shrine.build(self, self.words_picture(town))
         self.fires = self._hearths() + (shrine.fires() if (self.number, self.room) == shrine.PLACE else [])

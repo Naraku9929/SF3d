@@ -6,6 +6,9 @@ The drawing shows how high: a front is as many squares tall as the terrace above
 the map; heights count from the footbridge."""
 import numpy as np
 
+import changer
+import laboratory
+
 SQ = 24
 PLACE = (13, 8)                                           # map and room (storeys.py)
 UNIT = 2.6 / 3                                            # height of one square of a drawn front
@@ -20,12 +23,14 @@ FLOORS = [(TOP, (6, 40, 9, 42.05), (5, 39.35, 9.97, 42.65)), (TOP, (16, 40, 19, 
           (SLIDE, (5, 42.65, 10, 49.05), (4, 42.65, 10.97, 49.64))]
 GAPS = [(TOP, (6.97, 42.05, 8.02, 42.65)), (TOP, (15, 41, 16, 42.05)), (TOP, (9, 41, 9.97, 42.05)), (MIDDLE, (16.93, 47.05, 18.03, 47.6)),
         (MIDDLE, (15, 42.65, 19, 43.25)), (LOW, (17, 47.6, 19.97, 48.35))]
-BLOCK = (18.03, 47.05, 19.97, 51.0)                       # beside the ladder the tower comes forward as far as the foot of the ladder
+# where the drawing shows the front of a tower further down, the tower comes forward that far: left, back, right, front, its floor, the
+# floor before it, the drawing of its top, and that of its front, if there is one
+BLOCKS = [((18.03, 47.05, 19.97, 51.0), MIDDLE, LOW, (18.03, 47.05, 19.97, 47.64), (18.03, 47.7, 19.97, 50.95)),            # beside the ladder
+          ((15, 42.05, 19.97, 46.0), TOP, MIDDLE, (15, 42.03, 19.97, 42.64), (15, 42.75, 19.97, 45.9)),                    # behind the middle terrace
+          ((5, 42.05, 6.97, 48.0), TOP, SLIDE, (5, 42.03, 6.97, 42.64), None), ((8.02, 42.05, 9.97, 48.0), TOP, SLIDE, (8.02, 42.03, 9.97, 42.64), None)]  # beside the slide
 # low walls: height of the floor, left, back, right, front, the drawing of the top, the sides that face the terrace
 WALLS = [(TOP, 5, 39.35, 9.97, 40, (5, 39, 9.97, 39.62), "s"), (TOP, 5, 40, 6, 42.05, (5, 40, 6, 41.7), "e"), (TOP, 9, 40, 9.97, 41, (9, 39.8, 9.97, 40.64), "ws"),
-         (TOP, 5, 42.05, 6.97, 42.65, (5, 42.03, 6.97, 42.64), "ne"), (TOP, 8.02, 42.05, 9.97, 42.65, (8.02, 42.03, 9.97, 42.64), "nw"),
          (TOP, 15, 39.35, 19.97, 40, (15, 39, 19.97, 39.62), "s"), (TOP, 19, 40, 19.97, 42.05, (19, 40, 19.97, 41.7), "w"), (TOP, 15, 40, 16, 41, (15, 39.8, 16, 40.64), "es"),
-         (TOP, 15, 42.05, 19.97, 42.65, (15, 42.03, 19.97, 42.64), "n"),
          (MIDDLE, 13, 42.65, 15, 43.25, (16, 42.03, 18, 42.64), "s"), (MIDDLE, 13, 43.25, 14, 47.05, (13, 44.5, 13.99, 46.9), "e"),
          (MIDDLE, 13, 47.05, 16.93, 47.6, (13, 47.05, 16.93, 47.64), "ne"), (MIDDLE, 19, 42.65, 19.97, 47.05, (19, 45.6, 19.97, 46.9), "w"),
          (LOW, 16, 47.6, 17, 52.05, (16, 50.5, 16.97, 51.9), "e"), (LOW, 19.97, 48.35, 22.96, 49, (20, 48.02, 22.96, 48.6), "s"), (LOW, 22, 49, 22.96, 52.05, (22, 49, 22.96, 51.8), "w"),
@@ -99,10 +104,6 @@ def build(place, town):
     # the fronts, as drawn where nothing else is drawn before them
     def front(x0, x1, z, hi, lo, y):
         face(((x0, hi, z), (x0, lo, z), (x1, lo, z), (x1, hi, z)), pic(x0, y, x1, y + (hi - lo) / UNIT) if y else PLAIN)
-    front(15, 19.97, 42.65, TOP, MIDDLE, 42.75)
-    for a, b in ((5, 6.97), (8.02, 9.97)):
-        front(a, b, 42.65, TOP, -1.0, 42.7)
-        front(a, b, 42.65, -1.0, SLIDE, 0)
     front(6.97, 8.02, 42.65, TOP, SLIDE, 0)
     front(13, 16, 47.6, MIDDLE, FOOT, 47.7)
     front(16, 18.03, 47.6, MIDDLE, LOW, 0)
@@ -110,12 +111,12 @@ def build(place, town):
     front(4, 10.97, 49.64, SLIDE, FOOT, 0)
     for h, l, b, r, f, top, inner in WALLS:
         box(l, r, h, h + EDGE, b, f, top=pic(*top), **{k: pic(*STONE) if k in inner else PLAIN for k in "nesw"})
-    l, b, r, f = BLOCK
-    hi, k = MIDDLE + EDGE, 0.28
-    box(l, r, MIDDLE, hi, b, f, n=pic(*STONE))
-    box(l, r, LOW, hi, b, f, s=pic(l, 47.7, r, 50.95), e=PLAIN, w=PLAIN)
-    for z0, z1, v0, v1 in ((b, b + k, b, b + k), (b + k, f - k, b + k, b + k + .03), (f - k, f, 47.64 - k, 47.64)):   # its top: the ends as drawn, the middle drawn out
-        face(((l, hi, z0), (l, hi, z1), (r, hi, z1), (r, hi, z0)), pic(l, v0, r, v1))
+    for (l, b, r, f), high, low, (u0, v0, u1, v1), art in BLOCKS:
+        hi, k = high + EDGE, 0.28
+        box(l, r, high, hi, b, f, n=pic(*STONE))
+        box(l, r, low, hi, b, f, s=pic(*art) if art else PLAIN, e=PLAIN, w=PLAIN)
+        for z0, z1, t0, t1 in ((b, b + k, v0, v0 + k), (b + k, f - k, v0 + k, v0 + k + .03), (f - k, f, v1 - k, v1)):    # its top: the ends as drawn, the middle drawn out
+            face(((l, hi, z0), (l, hi, z1), (r, hi, z1), (r, hi, z0)), pic(u0, t0, u1, t1))
     # the footbridge
     dark = 12.0, 42.18
     for x in range(10, 15):
@@ -192,4 +193,48 @@ def build(place, town):
         box(21, 22, LOW + 1.03, LOW + 1.06, z - 0.015, z + 0.015, n=dark, s=dark, top=dark, under=dark)
         for x in (21.02, 21.97):
             box(x - 0.025, x + 0.025, LOW, LOW + 1.08, z - 0.025, z + 0.025, n=dark, e=dark, s=dark, w=dark, top=dark)
+    return out
+
+
+# The pipe that comes up through three floors of the school, in the same corner of each. The drawing has it across the top of the wall;
+# there the squares get plain wall and floor instead, and the pipe stands before them.
+PIPE = {0: (22.42, 5.42), 5: (45.42, 42.42), 6: (59.42, 42.42)}                       # room -> where its middle is
+PLAIN_BLOCKS = {(21, 4): (0x2A8, 0x012), **laboratory.PLAIN, (44, 41): (0x2A8, 0x012), (45, 41): (0x355, 0x01A),
+                (45, 42): (0x35F, 0x02A), changer.WALL[0]: changer.WALL[1:], (58, 41): (0x2A8, 0x012), (59, 41): (0x355, 0x01A), (59, 42): (0x360, 0x02A)}
+MOUTH, BODY = (900, 0), (901, 0)                          # names for the two pieces of its drawing, which are kept apart (LENT in townview.py)
+PIECES = {(13, *MOUTH): 0x355, (13, *BODY): 0x35F}
+
+
+def without_pipe(a):
+    a = a.copy()
+    for (x, y), (old, new) in PLAIN_BLOCKS.items():
+        if a[y, x] & 0x3FF == old:
+            a[y, x] = a[y, x] & 0xFC00 | new
+    return a
+
+
+def pipe(place, pad):
+    x, z = PIPE[place.room]
+    j, i = int(z) + pad, int(x) + pad
+    if place.cover[j, i] or not place.own[j, i]:
+        return []
+    out, (mu, mv), (bu, bv) = [], *(place.kept_at(place.kept[k]) for k in (MOUTH, BODY))
+    a = np.linspace(0, 2 * np.pi, 21)
+    sn, cs = np.sin(a), np.cos(a)
+
+    def ring(r0, h0, t0, r1, h1, t1):
+        P, Q = (np.stack([x + r * sn, np.full(21, h), z + r * cs], -1) for r, h in ((r0, h0), (r1, h1)))
+        p, t = np.stack([P[:-1], Q[:-1], Q[1:], P[1:]], 1), np.stack([t0[:-1], t1[:-1], t1[1:], t0[1:]], 1)
+        out.append(place._facing(p, place.uv(t[..., 0], t[..., 1])))
+    at = lambda u, v, y: np.stack([u + .29 + .25 * sn, np.full(21, v + y)], -1)
+    spot = lambda u, v: np.tile(np.array([[mu + u, mv + v]]), (21, 1))
+    r, top, low = 0.36, float(place.high) + 0.2, 0.0
+    collar = top - 0.3
+    for k in range(4):
+        hi, lo = collar + (low - collar) * k / 4, collar + (low - collar) * (k + 1) / 4
+        ring(r, hi, at(bu, bv, .02), r, lo, at(bu, bv, .5))
+    ring(r + .07, top, at(mu, mv, .34), r + .07, collar, at(mu, mv, .56))
+    ring(r + .07, collar, at(mu, mv, .55), r, collar, at(mu, mv, .56))
+    ring(r - .06, top, spot(.06, .69), r + .07, top, spot(.06, .69))
+    ring(0.0, top - .02, spot(.2, .2), r - .05, top - .02, spot(.2, .2))
     return out

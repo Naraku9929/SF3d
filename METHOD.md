@@ -90,7 +90,8 @@ Then there is
 * **Rock** (`_nodes`): the height grows with the distance from the edge of the rock.
 * **Single buildings** the rules cannot do are modelled by hand from their drawing: the circus tent (`bigtop.py`), bell tower
   (`belfry.py`), statue cave (`shrine.py`), log cabin's surroundings (`outlands.py`), the castles on the overworld (`castle.py`) and the sunken
-  channels, waterfall and sea serpents of the castle hall (`pools.py`), the terraces on the roof of the school in Manarina (`terraces.py`). `breach.py` breaks the holes into a wall that
+  channels, waterfall and sea serpents of the castle hall (`pools.py`), the terraces on the roof of the school in Manarina and the round pipe
+  through its floors (`terraces.py`), its machine that turns people into chickens (`changer.py`), and the machine with the egg among its consoles (`laboratory.py`). `breach.py` breaks the holes into a wall that
   the game draws as ground on top of it.
 
 Every mesh is a plain list of triangles with position, normal and place in the texture. All pictures come from the running game, which is why
