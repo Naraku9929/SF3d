@@ -697,6 +697,9 @@ class TownScene(Scene):
         for p in town.people:
             t = 0x100 + p.look * 0x36 + 9 * p.frame
             back, front, side = (sprite_pixels(tiles, 3, 3, t + k) for k in (0, 0x12, 0x24))
+            first = t - 9 * p.frame
+            if not tiles[first + 0x24 : first + 0x2D].any() and tiles[first + 0x12 : first + 0x1B].any():
+                back = side = front                       # a picture made for one scene (the burning ship) has a front only; behind it lies rubbish
             room = self.region if p.slot == 0 or self.region is None else storeys.region(town.number, p.x, p.y)
             if room not in self.origins:
                 continue

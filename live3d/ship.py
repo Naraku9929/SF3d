@@ -3,6 +3,7 @@ the bow. Both are drawn seen from above; the outlines are taken from the drawing
 lie two squares further left and three further down, and the rail on the left is broken off."""
 import numpy as np
 
+import stern
 from changer import Kit
 
 SQ = 24
@@ -31,7 +32,7 @@ def bow(number, side):
 
 def mark(number, m):
     dx, dy = SHIFT[number]
-    for x, y in BOAT + bow(number, -1) + bow(number, 1):
+    for x, y in [*BOAT, *bow(number, -1), *bow(number, 1), *stern.squares(number)]:
         m[y + dy, x + dx] = True
 
 
@@ -55,6 +56,7 @@ def lines(number, side, x, y):
 def sea(number, wet, pad):
     """Water right up to the ship's side, and none on deck."""
     dx, dy = SHIFT[number]
+    stern.sea(wet, dx, dy, pad)
     for side in (-1, 1):
         for x, y in bow(number, side):
             z, _, edge, beyond = lines(number, side, x, y)
@@ -68,7 +70,7 @@ def clean(place, left, right):
     dx, dy = SHIFT[place.number]
     at = lambda a, x, y: a[(y + dy) * SQ : (y + dy + 1) * SQ, (x + dx) * SQ : (x + dx + 1) * SQ]
     plank = lambda y: place._block(PLANKS[y % 4])
-    for x, y in BOAT:
+    for x, y in [*BOAT, stern.POT, *stern.squares(place.number)]:
         at(right, x, y)[:] = plank(y)
     for side in (-1, 1):
         for x, y in bow(place.number, side):
@@ -175,4 +177,4 @@ def build(place):
         l, r = c[0] - w / 96, c[0] + w / 96
         z = 15 + z / 96
         kit.box(l + dx, r + dx, .30, .35, z - .1 + dy, z + .1 + dy, (*art((c[0] - 30 / 96, 15 + 293 / 96)), *art((c[0] + 30 / 96, 15 + 304 / 96))), dark, dark)
-    return kit.out
+    return kit.out + stern.build(place, dx, dy)

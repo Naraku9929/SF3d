@@ -14,6 +14,7 @@ import classroom
 import bigtop
 import furniture
 import grotto
+import stern
 import laboratory
 import pools
 import terraces
@@ -286,6 +287,8 @@ class Place:
         if self.number == circus.HALL:
             circus.levels(self.lift, PAD)
         self.hole = np.zeros((self.H, self.W), bool)
+        if self.number in SHIPS:
+            stern.levels(self.lift, self.hole, *ship.SHIFT[self.number], PAD)
         if self.number == pools.NUMBER and not room:
             self.hole, sunk = pools.levels(self.hole.shape, PAD)
             self.lift += sunk
@@ -394,6 +397,8 @@ class Place:
             self.seats.update(shrine.SEATS)
         if self.number == abbey.NUMBER:
             self.seats.update(abbey.SEATS)
+        if self.number in SHIPS:
+            self.seats.update(stern.seats(*ship.SHIFT[self.number]))
         self.base_kind = self.first_kind = kind
         self.doors = ((town.a & 0x0C00) != 0) & (kind == WALL)  # shut now; see set_state
         ix, iy = np.clip(np.arange(self.W) - PAD, 0, self.w - 1), np.clip(np.arange(self.H) - PAD, 0, self.h - 1)
@@ -607,7 +612,7 @@ class Place:
         self.bank = np.clip((soften(small, 1) - 0.35) / 0.5, 0, 1)  # 4 samples per square: 0 dry, 1 full depth
         self.low = np.zeros((self.H, self.W), np.float32)
         self.banks = self.bank                            # how the ground falls away; the pools of the castle have sides of their own
-        if self.hole.any() and self.number != abbey.NUMBER:
+        if self.hole.any() and self.number not in (abbey.NUMBER, *SHIPS):
             self.bank = (pools if self.number == pools.NUMBER else sanctum).water(self, PAD)
             if self.number == grotto.NUMBER:
                 grotto.water(self, PAD)
@@ -1316,7 +1321,7 @@ class Place:
         t = [self.uv(np.where(self.built[m], 2 * self.w + 0.5, self.sx[m] + self.w + e + cx * (1 - 2 * e)),
                      np.where(self.built[m], 11.5, self.sy[m] + e + cy * (1 - 2 * e))) for cx, cy in C4]
         isrock = self.kind[m] == ROCK
-        short = (self.number not in (circus.HALL, 13, abbey.NUMBER)) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
+        short = (self.number not in (circus.HALL, 13, abbey.NUMBER, *SHIPS)) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
         for u, v0, _ in self.steps:
             short &= x != u + PAD
         p = np.stack([np.stack([x + cx - PAD, self.rock[y + cy, x + cx] * isrock + self.lift[y, x], y + np.where(short, 0.4, 1.0) * cy - PAD], -1) for cx, cy in C4], 1).astype(np.float32)
@@ -1371,7 +1376,7 @@ class Place:
             j, i = y + PAD, x + PAD
             if self.own[j, i] and not self.cover[j, i]:
                 dx, dy = np.subtract(self.kept_at(self.kept[x, y]), (x, y)) if (self.number, x, y) in LENT else (0, 0)
-                parts.append(rounds.build(name, x, y, lambda X, Y: self.uv(np.float32(X + dx), np.float32(Y + dy)), float(self.lift[j, i])))
+                parts.append(rounds.build(name, x, y, lambda X, Y: self.uv(np.float32(X + dx), np.float32(Y + dy)), float(self.lift[j + 2 * (name == "mast40"), i])))
         for x, y, name in PIPES.get(self.number, ()):
             if not self.cover[y // SQ + PAD, x // SQ + PAD]:
                 parts.append(rounds.build(name, x / SQ, y / SQ, lambda X, Y: self.uv(np.float32(X), np.float32(Y))))
