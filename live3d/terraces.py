@@ -7,7 +7,9 @@ the map; heights count from the footbridge."""
 import numpy as np
 
 import changer
+import classroom
 import laboratory
+import statues
 
 SQ = 24
 PLACE = (13, 8)                                           # map and room (storeys.py)
@@ -199,7 +201,7 @@ def build(place, town):
 # The pipe that comes up through three floors of the school, in the same corner of each. The drawing has it across the top of the wall;
 # there the squares get plain wall and floor instead, and the pipe stands before them.
 PIPE = {0: (22.42, 5.42), 5: (45.42, 42.42), 6: (59.42, 42.42)}                       # room -> where its middle is
-PLAIN_BLOCKS = {(21, 4): (0x2A8, 0x012), **laboratory.PLAIN, (44, 41): (0x2A8, 0x012), (45, 41): (0x355, 0x01A),
+PLAIN_BLOCKS = {(21, 4): (0x2A8, 0x012), **laboratory.PLAIN, **statues.PLAIN, **classroom.PLAIN, (44, 41): (0x2A8, 0x012), (45, 41): (0x355, 0x01A),
                 (45, 42): (0x35F, 0x02A), changer.WALL[0]: changer.WALL[1:], (58, 41): (0x2A8, 0x012), (59, 41): (0x355, 0x01A), (59, 42): (0x360, 0x02A)}
 MOUTH, BODY = (900, 0), (901, 0)                          # names for the two pieces of its drawing, which are kept apart (LENT in townview.py)
 PIECES = {(13, *MOUTH): 0x355, (13, *BODY): 0x35F}

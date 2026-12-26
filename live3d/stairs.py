@@ -71,14 +71,15 @@ def carve(mesh, lo, hi):
 class Flight:
     """One staircase on square (x, y)."""
 
-    def __init__(self, x, y, up, d, high):
+    def __init__(self, x, y, up, d, high, floor=0.0):
+        self.floor = floor                                # how high the floor lies that it starts from
         self.x, self.y, self.up, self.d, self.high = x, y, up, d, high
         self.run = 1 + CUT if up else 1.7                 # the way down goes on below the wall
 
     def middle(self):
         """How high someone in the middle of the square stands."""
         k = np.ceil(0.5 / self.run * STEPS) / STEPS
-        return float(k * self.high if self.up else -k * self.high)
+        return self.floor + float(k * self.high if self.up else -k * self.high)
 
     def at(self, u, v):
         """A place u along the flight and v across it, both in squares."""
@@ -100,7 +101,7 @@ class Flight:
 
         def quad(p, n, t, flag=1.0):
             """p: four corners; t: a spot of colour, or (picture column, row) of its top left corner with its size taken from the quad."""
-            p = np.array(p, float)
+            p = np.array(p, float) + (0, self.floor, 0)
             if len(t) == 2:
                 uv = np.tile(q.uv(np.float32(t[0]), np.float32(t[1])), (4, 1))
             else:
@@ -120,7 +121,7 @@ class Flight:
         brick, k = (w, 8.0, 0), STEPS
         if self.up:
             (xa, za), (xb, zb) = self.at(1 - 0.004, 0), self.at(self.run, 1)
-            mesh = carve(mesh, np.array([min(xa, xb), 0.02, min(za, zb)]), np.array([max(xa, xb), 9.0, max(za, zb)]))
+            mesh = carve(mesh, np.array([min(xa, xb), self.floor + 0.02, min(za, zb)]), np.array([max(xa, xb), 9.0, max(za, zb)]))
             for i in range(k):
                 u0, u1, h0, h1 = i / k * self.run, (i + 1) / k * self.run, i / k * H, (i + 1) / k * H
                 flat(u0, u1, 0, 1, h1, grey)

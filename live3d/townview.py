@@ -9,6 +9,7 @@ import belfry
 import breach
 import changer
 import circus
+import classroom
 import bigtop
 import furniture
 import laboratory
@@ -16,6 +17,7 @@ import pools
 import terraces
 import rounds
 import shrine
+import statues
 import stairs
 import storeys
 from round_places import CANDLES, PIPES, PLACES, TORCHES
@@ -109,7 +111,8 @@ COUNTERS = {
 
 # Rooms that lie higher than the ground beside them, with steps up to their doors: how much higher, the squares of their floors,
 # the squares whose walls go up with them (left, top, right, bottom), and the steps (column, first and last row, top one first).
-LIFTS = {0: (0.75, [(10, 5, 31, 10), (23, 8, 27, 15)], [(9, 3, 31, 14), (14, 14, 28, 19)], [(15, 10, 11), (21, 10, 11), (29, 10, 11)])}
+LIFTS = {0: (0.75, [(10, 5, 31, 10), (23, 8, 27, 15)], [(9, 3, 31, 14), (14, 14, 28, 19)], [(15, 10, 11), (21, 10, 11), (29, 10, 11)]),
+         13: (statues.HIGH, [(7, 4, 13, 14), (8, 14, 11, 15)], [(6, 3, 11, 8), (6, 7, 14, 15)], [(9, 15, 16)])}      # the study of Otrant, and the small room behind it
 THRONES = {0: (17, 12, True), 7: (12, 9, True), 14: (33, 4, False)}        # left, top; has it a table on either side
 ALTARS = {2: (14, 5, True), 3: (14, 5, True), 14: (31, 33, False), 4: (32, 15, False), 6: (10, 8, False)}       # the desk of a priest: its square; does it stand on steps
 ON_CARPET = (4, 6)                                       # there it stands free, on a carpet
@@ -127,7 +130,7 @@ POSTS = {27: (ids("298 299 29a 29b 29c 29d 29e 29f 2a0 2a1 2cb 2cc 2cd 2fb 2fc 2
 BRICKS = ids("298 299 29a 29b 29c 29d 29e 2a3 2a4 2a5 2aa 2ae 2b0 2b4 2b6 2ba 2bd 2be 2bf 2c5 2cb 2d5 2d9 2da 2e0 2e1 2e8 303 304 326 327 328 339 33a 33b 33c 33d 33e 342 2ac 2af")
 VAULTS = {16: (5, 0x188), 17: (5, 0x2A7)}                                  # halls with nothing but black outside: a black picture, and their floor
 SCRAPS = {16: [(26, 15, 30, 29)], 17: [(13, 0, 16, 5)]}  # spare pieces drawn beside a place, for doors that open
-LENT = {(4, 11, 23): 0x2C1, **terraces.PIECES, **laboratory.PIECES, (13, *changer.SHELL): changer.WALL[1]}                               # half hidden in the picture: drawn like another of its kind
+LENT = {(4, 11, 23): 0x2C1, **terraces.PIECES, **laboratory.PIECES, **statues.PIECES, **classroom.PIECES, (13, *changer.SHELL): changer.WALL[1]}                               # half hidden in the picture: drawn like another of its kind
 FLAT = {38: [(18, 9)]}                                    # an anchor lying on the floor
 BARE = {37: 0x2D3}                                       # the plain floor, where it is not simply the nearest
 PLAIN_SIDES = (0, 5, 12, 15, 11, 38, 26, 27, 28)         # castles, tents and caves, whose sides are drawn otherwise
@@ -253,6 +256,8 @@ class Place:
         if self.number == changer.PLACE[0]:               # built by changer.py
             for m in (self.counter, self.refloor):
                 changer.mark(m)
+                statues.mark(m)
+                classroom.mark(m)
         self._furniture(town, plain)
         self.tent = self.number == bigtop.NUMBER and bigtop.up(n)
         if self.tent:                                     # the circus tent, built by bigtop.py
@@ -862,6 +867,8 @@ class Place:
         if self.number == changer.PLACE[0]:
             laboratory.clean(right)
         self._sweep(town, right)
+        if self.number == 13:
+            statues.clean(right)
         if self.hole.any():
             pools.floor(self, right)
         for x, y, name in PIPES.get(self.number, ()):
@@ -1242,7 +1249,7 @@ class Place:
                 continue
             around = {d: (j + d[1], i + d[0]) for d in (stairs.E, stairs.W, stairs.N)}
             d = stairs.direction(up, side, {k: bool(self.raised[q]) for k, q in around.items()}, {k: not self.walk[q] for k, q in around.items()}, bool(getattr(self, "fronts", self.hung)[around[stairs.N]]))
-            self.flights.append(stairs.Flight(x, y, up, d, self.high if up else 1.9))
+            self.flights.append(stairs.Flight(x, y, up, d, self.high if up else 1.9, float(self.lift[y + PAD, x + PAD]) if self.number == 13 and not self.room else 0.0))
             self.flights[-1].bare = storeys.linked(self.number, x, y)     # the floor it leads to is there: no made-up doorway
             self.well[j, i] = not up
 
@@ -1272,7 +1279,7 @@ class Place:
         t = [self.uv(np.where(self.built[m], 2 * self.w + 0.5, self.sx[m] + self.w + e + cx * (1 - 2 * e)),
                      np.where(self.built[m], 11.5, self.sy[m] + e + cy * (1 - 2 * e))) for cx, cy in C4]
         isrock = self.kind[m] == ROCK
-        short = (self.number != circus.HALL) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
+        short = (self.number not in (circus.HALL, 13)) & (self.lift[y, x] > 0) & (self.lift[np.minimum(y + 1, self.H - 1), x] == 0)  # a raised floor ends inside the wall round it
         for u, v0, _ in self.steps:
             short &= x != u + PAD
         p = np.stack([np.stack([x + cx - PAD, self.rock[y + cy, x + cx] * isrock + self.lift[y, x], y + np.where(short, 0.4, 1.0) * cy - PAD], -1) for cx, cy in C4], 1).astype(np.float32)
@@ -1343,8 +1350,10 @@ class Place:
             parts = terraces.build(self, town)
         elif self.number == terraces.PLACE[0] and self.room in terraces.PIPE:
             parts += terraces.pipe(self, PAD)
+        if self.number == 13:
+            parts += classroom.build(self, PAD)
         if self.number == 13 and not self.room:
-            parts += laboratory.build(self, PAD)
+            parts += laboratory.build(self, PAD) + statues.build(self, PAD)
         if (self.number, self.room) == changer.PLACE:
             parts += changer.build(self)
         if (self.number, self.room) == shrine.PLACE:
