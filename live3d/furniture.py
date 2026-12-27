@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+import tavern
+
 SQ = 24
 WOOD, EDGE, LINE, LIGHT = 15, 13, 14, 10
 OFF = (1, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 35, 36, 37, 39, 42, 43)   # maps with no furniture of these kinds
@@ -144,6 +146,9 @@ def find(number, art, blocked, cap, words_art):
                 pieces.append(Piece("chest", u, [(v, 1, 11)], [(v, 11, 24)], foot=v + 1.0))
                 continue
             if not blocked[v, u] or cap[v, u]:
+                if now is not None and now.kind == "shelf" and now.front and now.front[-1][0] == v - 1 and now.front[-1][2] == SQ and not cap[v, u] and t[:4] == "BBBB":
+                    now.front.append((v, 0, SQ - len(t.lstrip("B"))))       # its foot is drawn on the free square before it
+                    close(now, v); now = None
                 if now is not None and now.top and now.top[-1] == (v - 1, now.top[-1][1], SQ) and not now.front and now.kind == "desk" and not cap[v, u]:
                     now.front.append((v, 0, 8))           # its front is drawn on the free square before it
                     close(now, v); now = None
@@ -179,6 +184,8 @@ def find(number, art, blocked, cap, words_art):
     for x, y in ARMOUR.get(number, ()):
         if np.isin(cells[y + 1, x][:16], (1, 7, 8)).mean() > 0.25:                 # not where the room is left out of the map
             pieces.append(Piece("figure", x, [], [(y, 8, 24), (y + 1, 0, 16)], foot=y + 1 + 16 / SQ))
+    if number in tavern.NUMBERS and blocked[tavern.CABINET[0][::-1]]:
+        pieces += [Piece("shelf", x, [], [(y, 0, SQ), (y + 1, 0, 8)], foot=y + 1.0) for x, y in tavern.CABINET]
     for x, y in SIGNS.get(number, ()):
         if np.isin(cells[y, x][4:14, 2:22], (LIGHT, EDGE, WOOD)).mean() > 0.4:      # the game may have put something else there
             pieces.append(Piece("sign", x, [], [(y, 3, 15)], foot=y + 0.9))

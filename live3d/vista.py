@@ -16,6 +16,7 @@ SCALE, REACH, STEP = 9, 112, 2                            # squares for one of t
 MEADOW = {2: 0x3C, 13: 0x3C, 31: None, 36: None}          # its plain grass, where that is not the commonest green square; None: the green of its trees' feet
 NEAR = 16                                                 # so far the trees are single ones
 HAZE = (45.0, 210.0)
+PEAK = {0: 7.0}                                           # towns with a hill of their own at the edge: the hills round them are as high
 CRAG = 20                                                 # rock as the town itself is built on
 TILES = {PLAIN: 0, FOREST: 1, HILL: 2, MOUNTAIN: 3, SAND: 4, SEA: 5, BUSHES: 6, CRAG: 7}
 T = SQ * STEP                                             # dots of one tile of the picture
@@ -77,6 +78,9 @@ class Vista:
             c = np.hypot(np.maximum(q[0] - CX, CX - q[2]).clip(0), np.maximum(q[1] - CZ, CZ - q[3]).clip(0))
             for v, u in np.argwhere((c < cfar) & (c < 40)):
                 high[v, u] = p.ground(min(max(CX[v, u] - a, .05 - RIM), p.w + RIM - .05), min(max(CZ[v, u] - b, .05 - RIM), p.h + RIM - .05))
+                if p.number in PEAK and c[v, u] < .01:       # exactly as high as the hill that ends there
+                    e = p.rock[int(round(CZ[v, u] - b)) + PAD, int(round(CX[v, u] - a)) + PAD]
+                    high[v, u] = e if e else high[v, u]
                 g, f = (int(np.clip((q - o + PAD) * 4, 0, n * 4 - 1)) for q, o, n in ((CZ[v, u], b, p.H), (CX[v, u], a, p.W)))
                 if p.bank[g, f] > .5:
                     high[v, u] = min(high[v, u], BED + float(p.low[g // 4, f // 4]))
@@ -104,6 +108,13 @@ class Vista:
         big, hill, wood = (deep(np.isin(what, q), n) for q, n in (((MOUNTAIN,), 14), ((HILL, MOUNTAIN, CRAG), 7), ((FOREST,), 3)))
         rough, wide = smooth(nz, nx, 2, 4), smooth(nz, nx, 6, 5)
         z = np.where(hill > 0, hill * .8 + .6 * rough, 0) + np.where(big > 0, big * 1.7 * (1 + .35 * wide) + 1.6 * rough * np.minimum(big, 3) / 3, 0)
+        steep = np.zeros((nz + 1, nx + 1), bool)
+        if number in PEAK:
+            inside = far < .01
+            hill = deep(np.isin(what, (HILL, MOUNTAIN)) | inside, 4)
+            z = np.where(np.isin(what, (HILL, MOUNTAIN)), np.maximum(z, PEAK[number] * np.minimum(hill / 3, 1) ** .8 + .9 * rough + .8 * wide), z)
+            q = np.pad(np.isin(what, (HILL, MOUNTAIN)), 1)
+            steep = q[1:, 1:] | q[:-1, 1:] | q[1:, :-1] | q[:-1, :-1]
         z = np.where(what == SEA, BED - .3, z)
         p = np.pad(z, 1, "edge")
         corner = (p[1:, 1:] + p[:-1, 1:] + p[1:, :-1] + p[:-1, :-1]) / 4
@@ -111,7 +122,7 @@ class Vista:
         shore = wet[1:, 1:] | wet[:-1, 1:] | wet[1:, :-1] | wet[:-1, :-1]
         dry = ~(wet[1:, 1:] & wet[:-1, 1:] & wet[1:, :-1] & wet[:-1, :-1])
         corner = np.where(shore & dry, np.minimum(corner, WATER - .1), corner)
-        f = np.clip(cfar / 14, 0, 1)
+        f = np.clip(cfar / np.where(steep, 7, 14), 0, 1)
         f = f * f * (3 - 2 * f)
         corner = np.where(shore, np.where(cfar < .01, high, corner), f * corner + (1 - f) * high)
         self.corner_y = corner

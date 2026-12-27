@@ -129,6 +129,12 @@ town's own edge decides what stands right beside it, the overworld takes over wi
 Some places have a shape no rule finds. Each has a module of its own: `lids.py` (roofs for houses the game shows open), `keep.py` (a castle one only ever
 sees from inside, with walls, gate and towers outside), `chasm.py` (a bridge over the sea, built from its drawing column by column) and `figures.py`
 (statues and torches drawn across several squares, cut out and stood up as one piece).
+`tavern.py` holds a bar (its drinks cabinet and its table), the wardrobes, and headboards of beds.
+
+The game draws some back walls so low that a bookcase under them has no depth left. `Place._step_back` in `townview.py` finds these (a shelf that ends two
+squares below the wall's top) and puts the wall a square further back, with floor in front of it. A wall beside an opening only gets thinner.
+
+Where a town has a hill of its own at the edge of its map, `PEAK` in `vista.py` makes the hills outside as high, and both sides share the same corner heights.
 
 ## 6. Water, light and things in the way
 

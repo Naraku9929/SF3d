@@ -18,6 +18,7 @@ import classroom
 import bigtop
 import figures
 import furniture
+import tavern
 import grotto
 import fences
 import engine
@@ -124,8 +125,9 @@ POOL = {5: ids("2eb 2ec 2ef 2f0 2f7 30b 30c 30d 310 311 312 315 326 344 2e6 2e8"
 #  squares it stands on: rows from, to,  last row whose floor shows a piece of it)
 _STALL = [(32, 34, 20.0, 20.88, 0.62, 20.0, 20.88, 0, 0, 20, 21, 21)] + [(a, a + 0.6, 19.6, 22.4, 1.9, 19.36, 20.98, 0, 0, 19, 21, 20) for a in (31.36, 34.02)] + [
     (29, 31, 28.15, 28.85, 0.62, 28.02, 28.48, 28.5, 28.98, 28, 29, 28)]                    # and the inn's
+_BAR = [(35, 40, 8.98, 9.70, 0.62, 8.69, 9.27, 9.29, 9.82, 9, 10, 9)]
 COUNTERS = {
-    2: _STALL, 3: _STALL,
+    2: _STALL + _BAR, 3: _STALL + _BAR,
     7: [(a, a + 1, 18.9, 22.3, 0.62, 18.7, 20.96, 0, 0, 19, 21, 20) for a in (72, 74)],
     8: [(a, a + 2, 8.0, 8.62, 1.2, 6.72, 7.28, 7.3, 8.64, 6, 9, 8) for a in (6, 9)],          # the choir stalls
     14: [(a, a + 2, 35.0, 35.9, 0.62, 35.0, 35.9, 36.02, 36.25, 35, 36, 36) for a in (12, 15)] + [(38, 41, 28.3, 28.95, 0.62, 27.69, 28.28, 28.3, 28.98, 27, 29, 28)],
@@ -354,6 +356,8 @@ class Place:
                 self.counter[y + 1, x - 1 : x + 2] = self.counter[y, x] = True
                 self.grey[y, [x - 1, x + 1]] = False
         mounds.mark(self.number, self.counter, self.refloor)
+        tavern.mark(self.number, self.counter, self.refloor)
+        tavern.stand(self.number, self.counter, self.refloor)
         mounds.ground(self, PAD)
         if not self.room:
             breach.mark(self.number, self.counter, self.refloor)
@@ -432,6 +436,8 @@ class Place:
         if self.number == circus.HALL:                    # crates, chests and benches, built by circus.py
             self.turned |= circus.solid(town.a)
         kind[self.turned] = np.where(blocked, LOW, GROUND)[self.turned]
+        if self.number == 6:
+            kind[7, 49] = GROUND                          # the edge of a carpet, drawn with a block that is a bench elsewhere
         for l, t, r, d in self._torches():                # the blue round a flame is no water
             part = kind[int(t) : int(d) + 1, int(l) : int(r) + 1]
             part[part == WATERY] = WALL
@@ -523,11 +529,26 @@ class Place:
         self.pieces, floor, below, self.behind = furniture.find(self.number, plain, blocked & ~self.counter, self.grey, block)
         self.counter |= floor
         self.refloor |= floor | below
+        self.recess = np.zeros(blocked.shape, int)        # wall tops with a shelf right under them (_step_back)
+        end = self.grey & ~np.roll(self.grey, -1, 0)
+        for p in self.pieces:
+            if p.kind == "shelf" and p.cap >= 0 and p.foot == p.cap + 2 and end[p.cap, p.x]:
+                a = b = p.x
+                while a > 0 and end[p.cap, a - 1]:
+                    a -= 1
+                while b < self.w - 1 and end[p.cap, b + 1]:
+                    b += 1
+                ends = a > 0 and b < self.w - 1 and self.grey[p.cap, a - 1] and self.grey[p.cap, b + 1]
+                self.recess[p.cap, a : b + 1] = 1 if ends else 2       # beside an opening it stays in line with the wall there
+        tavern.heads(self.number, self.behind)
+        if self.number in tavern.NUMBERS:
+            self.recess[17, 22:24] = 3
         self.kept = furniture.slots(self.pieces, self.behind)
         for k, x, y in LENT:
             if k == self.number:
                 self.kept[x, y] = len(self.kept)
         self.plaster = furniture.plaster(self, plain, blocked, self.behind, floor)
+        self.plaster.update(tavern.PLAIN.get(self.number, {}))
         if self.number == armchair.NUMBER:
             armchair.keep(self)
 
@@ -944,7 +965,7 @@ class Place:
         back = self.raised & ~np.roll(self.own, 1, 0)
         for v, u in np.argwhere(back):
             self.own[v, u] = False
-            if R[v + 1, u] and not self.walk[v + 1, u]:
+            if R[v + 1, u] and not self.walk[v + 1, u] and not self.recess[v - PAD, u - PAD]:
                 self.own[v + 1, u] = False
         if (self.number, self.room) == MACHINES:          # plain walls and floor; _machines builds what stands there
             self.fronts = self.hung.copy()                # the staircase still has to know what it runs into
@@ -1032,6 +1053,7 @@ class Place:
         if self.number == changer.PLACE[0]:
             laboratory.clean(right)
         self._sweep(town, right)
+        tavern.clean(self.number, left, right)
         if self.number == harbour.NUMBER and not self.room:
             harbour.clean(self.art_now, right)
         if self.number in SHIPS:
@@ -1342,7 +1364,7 @@ class Place:
             back = right[(y - 1) * SQ : y * SQ, x * SQ : x * SQ + SQ]
             if self.base_kind[y - 1, x] == GROUND and not self.standing[y - 1, x] and (back[: SQ // 2] == most(ground)).mean() > 0.9:
                 back[SQ // 2 :] = ground[SQ // 2 :]       # the tufts drawn along the foot of the wall that has moved
-            if y + 1 < self.h:
+            if y + 1 < self.h and self.recess[y, x] != 1:
                 right[(y + 1) * SQ : (y + 1) * SQ + 8, x * SQ : x * SQ + SQ] = ground[:8]
         for x0, y0, x1, y1, _ in STILTS.get(self.number, ()):       # a ledge of planks behind the house, not water
             right[y0 * SQ + 8 : (y0 + 1) * SQ + 8, x0 * SQ : x1 * SQ] = np.tile(block(n[22, 32]), (1, x1 - x0))
@@ -1424,6 +1446,26 @@ class Place:
                     if i < x0:
                         want *= 0.7 if j < y1 else 0.45
                     rock[j + PAD, i + PAD] = max(rock[j + PAD, i + PAD], want)
+            # the rock on both sides of it is nearly as high, and all of it goes on past the edge of the map (vista.py)
+            peak = max(float(rock[PAD, x0 + PAD : x1 + PAD].mean()), 1.0)
+            for j in range(-RIM, y1 + 3):
+                for i in list(range(-RIM, x0)) + list(range(x1, self.w)):
+                    q = max(j, 0) + PAD, max(i, 0) + PAD
+                    if rock[q] <= 0:
+                        continue
+                    if i < x0:
+                        want = (peak - .3 * (x0 - i)) * np.clip((y1 + 3 - j) / 9, .2, 1)
+                    else:
+                        want = 2.3 + .75 * max(1 - j, 0) if j < 2 else 0
+                    rock[j + PAD, i + PAD] = max(rock[q], want + .8 * rough[j + PAD, i + PAD])
+            for j in range(-RIM, 0):
+                for i in range(x0, x1):
+                    rock[j + PAD, i + PAD] = rock[PAD, i + PAD] + .5 * rough[j + PAD, i + PAD]
+            rock[y1 + 2 + PAD : y1 + 4 + PAD, PAD - RIM] = WATER - .1       # there the lake begins outside
+            # the land outside has a corner at every second square only
+            a = PAD - RIM
+            rock[a, a + 1 : -a - 1 : 2] = (rock[a, a : -a - 2 : 2] + rock[a, a + 2 : -a : 2]) / 2
+            rock[a + 1 : -a - 1 : 2, a] = (rock[a : -a - 2 : 2, a] + rock[a + 2 : -a : 2, a]) / 2
         return slope, rock
 
     def _flights(self, town):
@@ -1655,6 +1697,7 @@ class Place:
             z0, z1 = np.where(take, at[0, y, nx], z0), np.where(take, at[1, y, nx], z1)
             stuck = stuck & ~take
             at[0, y, x], at[1, y, x], at[2, y, x] = z0, z1, np.where(take, 0, at[2, y, x])
+        self._step_back(y, x, z0, z1)
         self._feet(y, x, south, rows, z0, z1)
         self.closed, self.sides = blobs(self.cover & ~self.flat), None
         # a doorway: people can stand where this piece now is, so it becomes a lintel over their heads
@@ -2332,8 +2375,10 @@ class Place:
             out.append(self._side(dx, dy, xa[m], za[m], (xa if dx else xa + 1)[m], (np.floor(za) + 1 if dx else za)[m], (h + up)[m], (np.maximum(o, 0) + self.lift[np.clip(y + dy, 0, self.H - 1), np.clip(x + dx, 0, self.W - 1)])[m], Xa[m], Y0[m], Y1[m]))
         for c in COUNTERS.get(self.number, ()):
             out += self._counter(*c)
+        out += tavern.wardrobe(self)
         if getattr(self, "pieces", None):
             out += furniture.build(self)
+            out += tavern.build(self) + tavern.boards(self)
             if self.hole.any():                           # what stands down there is not under water
                 for q in out:
                     q[q[:, 1] < -0.05, 3:6] *= 0.5
@@ -2568,6 +2613,18 @@ class Place:
                         n = np.cross(foot - e, w_) * s
                         face((foot - w_, e - w_, e + w_, foot + w_), ((dark[0], dark[1]), (dark[0], dark[3]), (dark[2], dark[3]), (dark[2], dark[1])), n)
         return out
+
+    def _step_back(self, y, x, z0, z1):
+        """A wall drawn so low that its shelves have no room to stand out from it goes back by a square, to where its top is drawn."""
+        near = np.pad(self.recess == 3, PAD)[y, x]
+        z1[near] = np.minimum(z1[near], y[near] - PAD + 2.0)       # not past the end of its drawing
+        thin = np.pad(self.recess == 2, PAD)[y, x]
+        z1[thin] = z0[thin] + .15                         # or only gets thinner
+        back = np.pad(self.recess == 1, PAD)
+        k = back[y, x]
+        z0[k], z1[k] = z0[k] - 1, y[k] - PAD + 1.0         # to where the floor begins
+        side = ~k & (back[y, np.maximum(x - 1, 0)] | back[y, np.minimum(x + 1, self.W - 1)])
+        z0[side] -= 1                                     # the walls at its sides start further back too
 
     def _counter(self, x0, x1, z0, z1, high, t0, t1, f0, f1, r0, r1, _):
         j, i = r0 + PAD, int(x0) + PAD

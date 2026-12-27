@@ -344,6 +344,8 @@ class TownScene(Scene):
                 t.set(np.dstack([v >> 8, v & 255, v * 0, v * 0 + 255]).astype(np.uint8))
                 q.over = sig, t, top, corner
                 self._bank(q, top, own, min([float(p.at[1]) + p.place.high - 0.02 for p in over if float(p.at[1]) + p.place.high < q.at[1] - 0.5], default=None))
+            elif q.eaves[0] != q.key[2]:                  # its own roof has lifted or closed: the side of the cut goes or comes with it
+                self._sides_of(q, *q.eaves[1:])
             q.lids, q.lid = 1.0, (float(q.over[3][0]), float(q.over[3][2]), 8 / q.over[2].shape[1], 8 / q.over[2].shape[0])
 
     def _bank(self, q, top, own, deep=None):
@@ -378,7 +380,6 @@ class TownScene(Scene):
                             c = [(xa - PAD, max(A, lo), za - PAD), (xa - PAD, lo, za - PAD), (xb - PAD, lo, zb - PAD), (xb - PAD, max(B, lo), zb - PAD)]
                             w = [t(0, 0), t(0, .98), t(1, .98), t(1, 0)] if (v // C) % 2 == 0 else [t(1, 0), t(1, .98), t(0, .98), t(0, 0)]
                             out += [(*c[e], *n, *w[e]) for e in (0, 1, 2, 0, 2, 3)]
-        gable = self._gable(p, gone, own) if p.cover.any() else np.zeros((0, 8), np.float32)
         # where a wall or a rock was taken away the ground shows the top of that wall: draw it like the nearest square one can walk on
         R = np.zeros((p.H, p.W), bool)
         for m in (p.raised, p.hung, p.cover, p.stub, p.lone, p.rock[:-1, :-1] > 0.05, p.box > 0):
@@ -422,7 +423,12 @@ class TownScene(Scene):
                     out += [(*c[e], *((s, 0, 0) if d == 0 else (0, 0, s)), *t[e]) for e in (0, 1, 2, 0, 2, 3)]
         if not hasattr(q, "m_bank"):
             q.m_bank = gl.Mesh((3, 3, 2))
-        q.m_bank.set(q.move(np.concatenate([np.array(out, np.float32).reshape(-1, 8), gable])))
+        self._sides_of(q, gone, own, np.array(out, np.float32).reshape(-1, 8))
+
+    def _sides_of(self, q, gone, own, out):
+        q.eaves = q.key[2], gone, own, out
+        gable = self._gable(q.place, gone, own) if q.place.cover.any() else np.zeros((0, 8), np.float32)
+        q.m_bank.set(q.move(np.concatenate([out, gable])))
 
     @staticmethod
     def _gable(p, gone, own):

@@ -99,7 +99,7 @@ def offset(number, r):
     if not parent and number in LIFTS:
         lift = LIFTS[number][0] * any(x0 <= px < x1 and y0 <= py < y1 for x0, y0, x1, y1 in LIFTS[number][1])
     d = way(number, r)
-    return ox + px - x, oy + lift + (0.02 if d == DOOR else high(number, parent) if d == UP else -high(number, r) - 0.03) + RAISED.get((number, r), 0.0), oz + py - y
+    return ox + px - x, oy + lift + (0.02 if d == DOOR else high(number, parent) + 0.02 if d == UP else -high(number, r) - 0.03) + RAISED.get((number, r), 0.0), oz + py - y
 
 
 def path(number, r):
