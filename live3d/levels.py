@@ -405,7 +405,7 @@ class Levels:
         if (x, y) in self.spec.doors:
             y += .49
         high = float(self.under(np.float64(x + .5), np.float64(y + .5)))
-        over = self.nothing[min(max(y + self.pad, 0), self.H - 1), min(max(x + self.pad, 0), self.W - 1)]
+        over = self.nothing[min(max(int(y) + self.pad, 0), self.H - 1), min(max(int(x) + self.pad, 0), self.W - 1)]
         return 0.0 if over and high <= -3 else high       # who flies over nothing keeps to the height of the platforms
 
     def clear(self, place, town):
