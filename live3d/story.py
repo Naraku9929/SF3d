@@ -49,6 +49,18 @@ def coming(number, a, b, x, y, a0, b0):
         yield a, b
 
 
+# map: left, top, width, height of the squares the game copies something to as the story goes on, where something else is built then (from sub_13248)
+COPIES = {4: [(63, 5, 1, 1)], 5: [(62, 21, 1, 1), (63, 23, 1, 1)], 6: [(36, 34, 1, 1), (21, 36, 10, 10)],
+          9: [(7, 15, 42, 19), (26, 8, 7, 5)], 16: [(27, 24, 3, 2), (10, 15, 3, 2), (7, 36, 2, 2)], 29: [(46, 17, 2, 2), (67, 7, 3, 2), (47, 33, 1, 1), (70, 33, 1, 1)],
+          31: [(10, 21, 1, 1), (0, 19, 5, 4), (39, 16, 2, 2)], 32: [(5, 36, 21, 20)], 33: [(40, 14, 10, 9)], 34: [(32, 14, 1, 1), (12, 14, 7, 5)], 36: [(15, 37, 2, 1)],
+          37: [(3, 42, 1, 1)]}
+
+
+def state(number, a):
+    """What lies on those squares: a place that was built with something else there must be built anew."""
+    return site(number, a), *((a[y:y + h, x:x + w] & 0x3FF).tobytes() for x, y, w, h in COPIES.get(number, ()))
+
+
 def site(number, a):
     """The number of the map, or minus that once the story has changed it: the key for what is built there by hand."""
     if number in TOLD:

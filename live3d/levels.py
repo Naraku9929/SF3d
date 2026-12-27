@@ -158,7 +158,7 @@ def _porch():                                             # a few steps up into 
 
 def _spring():                                            # the cave with the waterfall: the ledge with the chest
     T = 1.5
-    return Spec([(5, 6, T)], [(6, 8, 7, 10.67, T, 0)], sea=0, rest=0)
+    return Spec([(5, 6, T)], [(6, 8, 7, 10.67, T, 0)], sea=0, rest=0, walls=[(2, 1, 7, 8, T), (2, 8, 6, 9, T)])     # and the rock round it
 
 
 def _islands(dry=False):                                           # the lake within the big island lies far below the sea, which falls down into it

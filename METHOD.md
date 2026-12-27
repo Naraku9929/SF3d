@@ -142,7 +142,8 @@ Where a town has a hill of its own at the edge of its map, `PEAK` in `vista.py` 
 
 When a map loads, the game copies parts of it over other parts if certain events have happened: spare drawings lie beside the real place.
 Most of these changes are read like any other block. `story.py` holds the ones that change a place as a whole (a caravan that has left, a lake that
-has run dry, an altar that has moved): one square of each such map tells which of the two it is, and the map is built anew when that square changes.
+has run dry, an altar that has moved): one square of each such map tells which of the two it is, and the map is built anew when that square changes. `COPIES` lists all other squares
+the game copies something else to (such as the yard where the circus tent goes up); a map is built anew when those change too.
 It also holds changes that run in steps while one watches. The helpers prepare every step as soon as Max comes near (`coming`), otherwise
 the view would jump from the first to the last. The passage behind the waterfall in the castle hall is in `pools.py`.
 

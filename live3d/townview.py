@@ -250,7 +250,7 @@ STANDING = {
     3: (ids("31e 31f 320 322 323 324 325 30c"), ids("3c 3e 4a 5b")),
     32: (ids("29b 365"), ids("2")),                          # palms
     40: (ids("2be"), ids("10 11 9 b")),
-    26: (ids("2d8 304 2f2 2ea"), ids("4 2eb 303")),
+    26: (ids("2d8 304 2f2 2ea 2b7"), ids("4 2eb 303 2b9")),
     29: (ids("394 39e 39f 3a0"), ids("3")),
     15: (ids("2bb 2ba 2ce 2de 2e2 2e1 2cd 2cc 2c1 2f1 2fc 2d5 2ac 2c3 2ab 2af"), ids("3e 26f 2b5")),
 }
@@ -274,6 +274,7 @@ class Place:
     """One map. `set_state` is called again when a door opens or a roof lifts."""
 
     engine = False                                        # does it stand on its table? (propellers.py)
+    state = None
     site = None                                           # its number, or minus that once the story has changed it (story.py)
     tented = 0                                            # in which tent of the camp is Max? (camp.py)
     uncovered = False                                     # a battle is on: all is drawn without roofs
@@ -286,6 +287,7 @@ class Place:
         """current: the map Max is on, when this map is drawn joined to its neighbours (see joined.py).
         room: draw only this one of the rooms beside the map (see storeys.py)."""
         self.site = story.site(town.number, town.a)       # what is built by hand there
+        self.state = story.state(town.number, town.a)
         town = marked(town)
         self.room = room
         self.joined = current is not None
@@ -403,6 +405,9 @@ class Place:
         self.black = np.zeros(n.shape, bool)
         if self.number in CAVES:
             self.black = ((town.a & 0x8000) != 0) & (np.isin(plain, (0, 14)).reshape(self.h, SQ, self.w, SQ).mean((1, 3)) > 0.6)
+            share = lambda *c: np.isin(plain, c).reshape(self.h, SQ, self.w, SQ).mean((1, 3))
+            self.under = (share(3, 4) == 0) & (share(8, 10) < .1) & (share(5, 6, 9) + share(14) > .1) & (n > 1)     # rock is drawn here, and there is floor below it
+            self.refloor |= self.under
         if self.number in WOODS and self.number not in storeys.DARK and self.number not in SKY:
             kind[(n == 5) & (kind != WATERY)] = TREE
             leaves = np.setdiff1d(np.unique(self._block(5)), (3,))          # whole woods, drawn without a gap between the trees
@@ -421,6 +426,9 @@ class Place:
             wet = share(SEAS.get(self.number, (11,)))
             self.soft = (share(even) + wet > (0.6 if self.number in OPEN else 0.72)) & (share(even) > 0.3) & (kind == WALL) & ~self.grey & ((town.a & 0xFC00) == 0x8000)
             kind[self.soft & (wet > 0.02) & (self.number not in DRY_MAPS)] = WATERY
+        if self.number in CAVES:                          # its floor has the colour of water elsewhere
+            self.soft &= ~self.under
+            kind[(kind == WATERY) & self.under] = GROUND
         if self.number == harbour.NUMBER and not room:
             harbour.mark(kind, self.grey)
         if self.number == armchair.NUMBER:
@@ -681,7 +689,10 @@ class Place:
             seen[0], seen[-1], seen[:, 0], seen[:, -1] = True, True, True, True
             for _ in range(60):
                 seen = grow(seen, 1) & out
-            self.cut_art.append((art, ~seen[1:-1, 1:-1]))
+            mask = ~seen[1:-1, 1:-1]
+            if self.number in CAVES and k == 0x2B7:
+                mask &= ~np.isin(art, (3, 4))             # not the shade on the water
+            self.cut_art.append((art, mask))
 
     def cut_picture(self, pal):
         return np.concatenate([np.dstack([pal[art], mask * np.uint8(255)]) for art, mask in self.cut_art], 1)
@@ -694,10 +705,13 @@ class Place:
     def _water(self, town, tiles):
         from sf1state import draw_words
         img = draw_words(self.words(town.a & 0x3FF, town.b, 0), tiles)
-        m = np.zeros(img.shape, bool)
+        m, dry = np.zeros((2, *img.shape), bool)
         for y, x in np.argwhere(self.base_kind == WATERY):
             part = img[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ]
             blue = np.isin(part, (1, 11, 12)) if self.base[y, x] in POOL.get(self.number, ()) else np.isin(part, self.sea)
+            if self.number in CAVES:                      # up to the bank, in the shade too, and under the foot of the rock
+                dry[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ] = ~blue & np.isin(part, (1, 5, 6, 9, 14, 15))
+                blue = np.isin(part, (3, 4) if np.isin(part, (11, 12)).any() else (1, 3, 4, 5, 6, 9, 14, 15))
             if self.number in SKY and np.isin(part, (0, 1, 7, 8, 11, 12, 14)).mean() > 0.95:
                 blue = np.ones_like(blue)                 # sky with clouds
             if self.number in AUTO and self.sea == (11,) and np.isin(part, (1, 9, 11, 12) if self.number in SHIPS else (1, 11, 12)).mean() > 0.95:
@@ -707,7 +721,7 @@ class Place:
             m[y - 8 : y + (50 if name == "pipelong" else 31), x - 9 : x + 9] = True
         if self.room:
             m &= ~np.repeat(np.repeat(self.kind_out, SQ, 0), SQ, 1)
-        self.wet = np.pad(m, PAD * SQ, "edge")
+        self.wet, self.foot = np.pad(m, PAD * SQ, "edge"), dry        # foot: rock in the water, whose picture the wall above it shows
         if self.number in CAVES:                          # past the edge only a lake goes on; a stream or a cliff there would hang in the dark
             full = self.wet.reshape(self.H, SQ, self.W, SQ).mean((1, 3)) > 0.95
             lake = ~grow(~full, 2) & full
@@ -1017,7 +1031,7 @@ class Place:
         flat = K(self.flat[PAD:-PAD, PAD:-PAD])
         left[shade & flat], right[shade & flat] = 0, 0    # between battlements it is simply dark
         right[K((self.base_kind == TREE) & ~self.now_cover(town))] = 3
-        right[self.wet[PAD * SQ : -PAD * SQ, PAD * SQ : -PAD * SQ]] = 3
+        right[self.wet[PAD * SQ : -PAD * SQ, PAD * SQ : -PAD * SQ] & ~self.foot] = 3
         if self.number in SKY:                            # the walls of the chasm
             cliff = np.tile(draw_words(one(0x294), tiles), (self.h, self.w))
             m = self.wet[PAD * SQ : -PAD * SQ, PAD * SQ : -PAD * SQ]
@@ -1377,6 +1391,19 @@ class Place:
                 right[(y + 1) * SQ : (y + 1) * SQ + 8, x * SQ : x * SQ + SQ] = ground[:8]
         for x0, y0, x1, y1, _ in STILTS.get(self.number, ()):       # a ledge of planks behind the house, not water
             right[y0 * SQ + 8 : (y0 + 1) * SQ + 8, x0 * SQ : x1 * SQ] = np.tile(block(n[22, 32]), (1, x1 - x0))
+        if self.number in CAVES:                          # under all of the rock, not the picture of the stairs or of black rock
+            near = grow(self.walk[I], 1) | grow(self.walk[I], 2) & ~grow(self.base_kind == WATERY, 1)
+            for y, x in np.argwhere(self.under | (n < 2)):       # and under the chests
+                right[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ] = block(4) if near[y, x] else 14
+            part = lambda m: m.reshape(self.h, SQ, self.w, SQ).mean((1, 3))
+            lake = (self.base_kind == WATERY) & (part(np.isin(self.art_now, (11, 12))) == 0)
+            wall = lake & (np.pad(self.hung[I], ((1, 0), (0, 0)))[:-1] & (self.standing | (part(self.foot) > 0)) | (part(self.foot) > .2))
+            loose = self.foot & np.repeat(np.repeat(lake & ~wall, SQ, 0), SQ, 1)
+            right[loose] = 3                              # and none of it lies on the water by itself
+            for y, x in np.argwhere(wall):                # the foot of the rock goes down into the water
+                right[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ] = block(0x29E)
+            for y, x in np.argwhere(self.raised[I]):      # and no strip of floor on top of it
+                left[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ] = 14
         if self.number in VAULTS:                         # under the walls: the floor of the hall, not its carpets or water
             for y, x in np.argwhere(R | self.hung[I]):
                 at = np.s_[y * SQ : y * SQ + SQ, x * SQ : x * SQ + SQ]
@@ -1476,6 +1503,25 @@ class Place:
             rock[a, a + 1 : -a - 1 : 2] = (rock[a, a : -a - 2 : 2] + rock[a, a + 2 : -a : 2]) / 2
             rock[a + 1 : -a - 1 : 2, a] = (rock[a : -a - 2 : 2, a] + rock[a + 2 : -a : 2, a]) / 2
         return slope, rock
+
+    def _steps_of_rock(self):
+        """Where rock on a higher level meets lower rock, the higher one has a dark side."""
+        out, house = [], self.hills.house
+        for y, x in np.argwhere(self.raised[:-1, :-1]):
+            for v, u in ((y + 1, x), (y, x + 1)):
+                a, b = float(house[y, x]), float(house[v, u])
+                if not self.raised[v, u] or not abs(a - b) > .01:
+                    continue
+                X, z0, z1 = x - PAD, float(self.Z0[y, x]), float(self.Z1[y, x])
+                p, q = ((X, z1), (X + 1, z1)) if v > y else ((X + 1, z0), (X + 1, z1))
+                if a < b:
+                    p, q = q, p
+                n = (0, 0, 1 if a > b else -1) if v > y else (1 if a > b else -1, 0, 0)
+                lo, hi = min(a, b) + float(self.tall[y, x]), max(a, b) + float(self.tall[y, x])
+                uv = self.uv(np.float32(X + .5), np.float32(y - PAD + .5))
+                c = [(s[0], h, s[1], *n, float(uv[0]), float(uv[1])) for s, h in ((p, hi), (p, lo), (q, lo), (q, hi))]
+                out += [c[0], c[1], c[2], c[0], c[2], c[3]]
+        return [np.array(out, np.float32).reshape(-1, 8)] if out else []
 
     def _flights(self, town):
         """The staircases one can see now, and where each leads."""
@@ -1632,6 +1678,8 @@ class Place:
         parts += fences.build(self, PAD)
         if self.hills:
             parts = self.hills.lift(parts) + self.hills.build(self)
+            if self.number in CAVES:
+                parts += self._steps_of_rock()
         if self.number == armchair.NUMBER:
             parts += armchair.build(self, PAD)
         if self.number == propellers.NUMBER:

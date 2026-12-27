@@ -106,7 +106,7 @@ class Builder:
         import copy
         from townview import Place
         k = name[0]
-        if name not in self.places or self.places[name].site != story.site(k, state[0]):     # new, or not the place it was
+        if name not in self.places or self.places[name].state != story.state(k, state[0]):     # new, or not the place it was
             for q in [q for q in self.drawn if q[0] == name]:
                 del self.drawn[q]
             self.places[name] = Place(self._town(k, state), self.atlas.words(k), tiles, current, self.atlas.ground(k), name[1] or 0)

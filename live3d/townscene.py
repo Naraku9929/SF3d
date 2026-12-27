@@ -511,7 +511,7 @@ class TownScene(Scene):
         q = self.parts.get(name)
         if q is not None and q.key == key:
             return q
-        if q is not None and q.place.site != story.site(k, t.a) and not self.crew:
+        if q is not None and q.place.state != story.state(k, t.a) and not self.crew:
             self.parts.pop(name).free()                   # the story has changed the whole place
             q = None
         if self.crew:
@@ -593,7 +593,7 @@ class TownScene(Scene):
                         continue
                     key, state, tiles, pal = job
                     q = self.parts.get(n)
-                    if q is not None and q.key[3] == key[3] and not q.failed and q.place.site == story.site(n[0], state[0]):
+                    if q is not None and q.key[3] == key[3] and not q.failed and q.place.state == story.state(n[0], state[0]):
                         self._ask(h, n, q.key, key, tiles, pal)
                     else:
                         h.give("place", (n, key), n, key, state, tiles, pal, n[2] if n[1] == 0 and joined.group(n[0]) else None)

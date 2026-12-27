@@ -6,7 +6,7 @@ import numpy as np
 
 UP = ({0x29: 1, 0x116: -1}, {0x10: 1, 0xC6: -1})       # maps 0-17, maps from 18 on: picture, and the side it climbs to
 DOWN = ({0x5C: 1, 0x7B: -1}, {0x1C: 1, 0x6F: -1})
-MORE = {31: {0x2B2: -1}}
+MORE = {26: {0x5: 1}, 31: {0x2B2: -1}}
 TURNED = {0: {(18, 11): False}}                         # behind Guardiana's throne: the user has it go down (the game's own data leads to the king's bedroom)
 NONE = (12, *range(18, 26), 27, 39, 40, 41, 42, 43)                     # there these pictures are something else
 STEPS, CUT, DOOR = 9, 0.4, 1.12                         # steps to a flight; how far it runs into the wall; height of the doorway
