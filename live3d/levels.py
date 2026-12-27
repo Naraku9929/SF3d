@@ -8,6 +8,7 @@ Everything is first built as if the ground were flat, and then lifted by as much
 import numpy as np
 
 import chasm
+import icesteps
 from abbey import Faces
 
 GROUND, WATERY, TREE, WALL, LOW, ROCK, VOID = range(7)
@@ -118,10 +119,10 @@ def _throne():                                            # the last castle: the
 
 
 def _ice():                                               # platforms of ice above nothing
-    B, M, T = 1.2, 2.4, 3.5
+    B, M, T = 1.2, 3.3, 4.5
     return Spec([(25, 38, 0), (25, 32, B), (18, 31, B), (33, 31, B), (24, 23, M), (20, 18, T), (31, 18, T), (25, 12, T)],
-                [(25, 34, 26, 37, B, 0), (17, 26, 18, 29, M, B), (24, 26, 27, 29, M, B), (33, 26, 35, 29, M, B), (19, 19, 20, 21, T, M), (31, 19, 32, 21, T, M), (25, 13, 26, 16, T, M)],
-                [(-12, 41, 71, 71, -4)], deep=-4.0, bare=True)
+                [(25, 34, 26, 37, B, 0), (17, 26, 18, 29, M, B), (24, 26, 27, 29, M, B), (33, 26, 35, 29, M, B), (19, 19, 20, 21, T, M), (31, 19, 32, 21, T, M), (25, 13, 26, 16, T, M), (25, 39, 26, 43, 0, -4)],
+                [(-12, 41, 71, 71, -4), (24, 4, 27, 8, T)], deep=-4.0, bare=True)
 
 
 def _dragon():                                            # the last hall of all
@@ -197,6 +198,7 @@ class Levels:
         self.fought = np.pad(ground if ground is not None else np.full((picture.shape[0] // 24, picture.shape[1] // 24), -1), pad, constant_values=-1)
         h, w = picture.shape[0] // 24, picture.shape[1] // 24
         self.drawing, self.chasm = picture if number == chasm.NUMBER else None, None
+        self.sheet, self.ice = picture if number == icesteps.NUMBER else None, None
         self.dark = np.pad(np.isin(picture, (0, 14)).reshape(h, 24, w, 24).mean((1, 3)) > .93, pad, "edge")
 
     def dry(self, bank):
@@ -386,6 +388,10 @@ class Levels:
             self.edge[m] = over is not None
             self.cover[m] = q[6] if len(q) > 6 else s.pave or (0, 0)
         self.corner, self.known = c.astype(np.float32), known
+        if self.sheet is not None:
+            self.blocks = town.a
+            self.ice = icesteps.Steps(self, place, walk, level, stairs, house)
+            self.cliff = self.cliff | self.ice.squares
         gy, gx = np.gradient(z)
         n = np.dstack([-gx, np.ones_like(gx), -gy])
         self.smooth = n / np.linalg.norm(n, axis=2, keepdims=True)
@@ -415,6 +421,8 @@ class Levels:
             self._find(place, town)
             self.bare = self.cliff
             place.hole = getattr(place, "hole", np.zeros_like(self.cliff)) | self.cliff | self.fall | self.steps | (self.drawing is not None)
+            if self.ice:                                  # below the ice there is nothing at all
+                place.hole = place.hole | self.ice.air
         for m in (place.stub, place.raised, place.hung, place.cover, place.lone):
             m &= ~self.cliff
         place.rows[self.cliff] = 0
@@ -501,7 +509,7 @@ class Levels:
         P, T, N = [], [], []
         e = .02
         quad = lambda q, a, b: (q[0] * (1 - a) + q[3] * a) * (1 - b) + (q[1] * (1 - a) + q[2] * a) * b
-        for y, x in np.argwhere((self.cliff & ~self.block | self.fall) & place.own):
+        for y, x in np.argwhere((self.cliff & ~self.block & (self.ice is None) | self.fall) & place.own):
             X, Y, c, u, v = x - p, y - p, C[y, x], float(place.sx[y, x]), float(place.sy[y, x])
             water = self.fall[y, x]
             s = np.array([self.smooth[y, x], self.smooth[y + 1, x], self.smooth[y + 1, x + 1], self.smooth[y, x + 1]]) * (.3 if water else 1.5 if c.min() < -.05 else 1)
@@ -517,7 +525,7 @@ class Levels:
             P, T, N = (np.array(a, np.float32) for a in (P, T, N))
             k = [0, 1, 2, 0, 2, 3]
             out.append(np.concatenate([P[:, k], N[:, k], place.uv(T[..., 0], T[..., 1])[:, k]], -1).reshape(-1, 8).astype(np.float32))
-        return out + self._tops(place) + self._sides(place) + self._treads(place)
+        return out + self._tops(place) + (self.ice.build(place) if self.ice else self._sides(place)) + self._treads(place)
 
     def _tops(self, place):
         """The level tops of what is built of stone."""
@@ -552,6 +560,7 @@ class Levels:
             n = max(1, round((b1 - b0) * 3))              # three steps are drawn on a square
             e = lambda a: .02 + .96 * a
             dim = 1.5 if c.min() < -.05 else 1
+            side_ = (icesteps.PLAIN[0] + .5, icesteps.PLAIN[1] + .4) if self.ice else None
             for a, b, h in ((0, b0, first), (b1, 1, last)):       # level ground before and after them
                 if b > a:
                     k.face([(X, h, Y + a), (X, h, Y + b), (X + 1, h, Y + b), (X + 1, h, Y + a)], [(u + .02, v + e(a)), (u + .02, v + e(b)), (u + .98, v + e(b)), (u + .98, v + e(a))], (0, 1, 0), dim)
@@ -565,13 +574,13 @@ class Levels:
                     w, low, way = (b, n1, (1, 0, 0)) if last < first else (a, n0, (-1, 0, 0))
                     k.face([(X + w, h, Y), (X + w, low, Y), (X + w, low, Y + 1), (X + w, h, Y + 1)], [(u + e(m), v + .02), (u + e(b), v + .02), (u + e(b), v + .98), (u + e(m), v + .98)], way, dim)
                     for z, d in ((Y, -1), (Y + 1, 1)):
-                        k.face([(X + a, h, z), (X + a, n0, z), (X + b, n1, z), (X + b, h, z)], (u + e(m), v + .5), (0, 0, d), dim)
+                        k.face([(X + a, h, z), (X + a, n0, z), (X + b, n1, z), (X + b, h, z)], side_ or (u + e(m), v + .5), (0, 0, d), dim)
                 else:
                     k.face([(X, h, Y + a), (X, h, Y + b), (X + 1, h, Y + b), (X + 1, h, Y + a)], [(u + .02, v + e(a)), (u + .02, v + e(m)), (u + .98, v + e(m)), (u + .98, v + e(a))], (0, 1, 0), dim)
                     w, low, way = (b, n1, (0, 0, 1)) if last < first else (a, n0, (0, 0, -1))
                     k.face([(X, h, Y + w), (X, low, Y + w), (X + 1, low, Y + w), (X + 1, h, Y + w)], [(u + .02, v + e(m)), (u + .02, v + e(b)), (u + .98, v + e(b)), (u + .98, v + e(m))], way, dim)
                     for z, d in ((X, -1), (X + 1, 1)):
-                        k.face([(z, h, Y + a), (z, n0, Y + a), (z, n1, Y + b), (z, h, Y + b)], (u + .5, v + e(m)), (d, 0, 0), dim)
+                        k.face([(z, h, Y + a), (z, n0, Y + a), (z, n1, Y + b), (z, h, Y + b)], side_ or (u + .5, v + e(m)), (d, 0, 0), dim)
         return k.done()
 
     def _sides(self, place):

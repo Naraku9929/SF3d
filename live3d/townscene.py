@@ -6,6 +6,7 @@ from sf1state import L, draw_words, paint_sprites, sprite_list, sprite_pixels, u
 import camp
 import joined
 import keep
+import icesteps
 import story
 import storeys
 import vista
@@ -951,7 +952,7 @@ class TownScene(Scene):
         for q in self.now:
             q.t_map.bind(0)
             self.p_world.use(**common, water_on=1.0 if self.water else 0.0, sea_x=q.sea_x, floor_y=q.floor_y,
-                             sunny=float(getattr(q.place, "site", 0) == -story.SEA))       # the wide bed of the lake lies in the sun, unlike a pit
+                             sunny=float(getattr(q.place, "site", 0) in (-story.SEA, icesteps.NUMBER)))       # the wide bed of the lake lies in the sun, unlike a pit; so does the ice
             self._lid(self.p_world, q)
             q.m_world.draw()
             if q.lids:
