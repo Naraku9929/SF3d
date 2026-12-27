@@ -347,6 +347,9 @@ class Scene:
             chain = [s for s in chain if s[0] != 3 and not 22 <= s[0] <= 63]
         elif vint == 0xB4F8:
             chain = [s for s in chain if s[0] != 3 and not 22 <= s[0] <= 53]
+        # in the scenes before and after a battle other routines run, and people still stand on the field: they are in the 3D view already
+        own = {22 + u.slot: u.tile for u in bt.units}
+        chain = [s for s in chain if not (s[0] in own and own[s[0]] <= s[5] & 0x7FF < own[s[0]] + 18)]
         icons, _ = paint_sprites(tiles, chain)
         img = np.where(icons != 0, icons, img)
         cram = np.frombuffer(self.rd.core.save(), "<u2", 64, self._cram()).astype(int)

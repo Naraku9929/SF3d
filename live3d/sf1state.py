@@ -82,6 +82,7 @@ class Reader:
         self.rom = Path(rom_path).read_bytes()
         self.poses = {}
         self.facing = {}
+        self.scrolled = None
 
     # raw access -------------------------------------------------------
     def _w(self, a):
@@ -168,6 +169,9 @@ class Reader:
         the squares, so any difference that is not the camera's own scrolling is such a walk."""
         a = L["SPRITE_22_PROPERTIES"] & 0xFFFF
         sx, sy = self.b("SCREEN_POSITION"), int(self.r[(L["SCREEN_POSITION"] & 0xFFFF) + 1])
+        # the camera's speed stays set after it has stopped: it rests when the scroll is that of whole squares for two frames
+        at = sx, sy, self._w((L["HORIZONTAL_SCROLL_DATA"] & 0xFFFF) + 2), self._w((L["VERTICAL_SCROLL_DATA"] & 0xFFFF) + 2)
+        rests, self.scrolled = at[2:] == (0xFFFC, 8) and at == self.scrolled, at
         off = {}
         for u in units:
             y, x = self._w(a + u.slot * 8), self._w(a + u.slot * 8 + 6)
@@ -178,7 +182,7 @@ class Reader:
             return
         seen = list(off.values())
         scroll = max(seen, key=lambda d: (seen.count(d), d == (0, 0)))
-        still = self.b("CAMERA_XSPEED") == self.b("CAMERA_YSPEED") == 0
+        still = rests or self.b("CAMERA_XSPEED") == self.b("CAMERA_YSPEED") == 0
         if scroll != (0, 0) and (still or seen.count(scroll) < 3):
             scroll = (0, 0)
             if not still:
