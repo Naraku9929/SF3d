@@ -164,8 +164,8 @@ def _spring():                                            # the cave with the wa
 def _islands(dry=False):                                           # the lake within the big island lies far below the sea, which falls down into it
     L, S = -2.8, .8                                       # the houses beside it stand on stilts
     return Spec([(15, 46, L), (22, 44, L), (18, 48, L), (10, 14, 0), (24, 40, 0), (30, 41, 0), (12, 52, 0)],
-                [(22, 38.67, 23, 45 if dry else 43, 0, L), (25, 42, 26, 44, 0, L), (27, 23, 28, 25, S, 0), (33, 23.33, 34, 25, S, 0), (41, 18, 42, 20, S, 0), (42, 28, 43, 30, S, 0)], falls=[] if dry else [(18, 37, 19, 42, 0, L), (9, 43, 10, 45, 0, L)], sea=0, rest=0, stone=(25, 23),
-                cliffs=[(24, 24, 30, 25), (32, 24, 39, 25), (39, 19, 45, 20), (40, 29, 45, 30)], walls=[(24, 19.25, 30, 24, S), (33, 18.25, 38, 24, S), (32, 21, 39, 24, S), (39, 14.25, 45, 19, S), (40, 24.25, 45, 29, S)], shore=[(24, 18, 30, 19), (33, 17, 38, 18), (39, 13, 45, 14), (40, 23, 45, 24)])
+                [(22, 38.67, 23, 45 if dry else 43, 0, L), (25, 42, 26, 44, 0, L), (27, 23, 28, 25, S, 0), (33, 23.33, 34, 25, S, 0), (41, 18, 42, 20, S, 0), (42, 28, 43, 30, S, 0)], falls=[] if dry else [(18, 37, 19, 42, 0, L), (9, 43, 10, 45, 0, L), (16, 51, 17, 53, L, 0)], flat=[(17, 43, 22, 45, L)] if dry else [], sea=0, rest=0, stone=(25, 23, 14, 40),
+                cliffs=[(24, 24, 30, 25), (32, 24, 39, 25), (39, 19, 45, 20), (40, 29, 45, 30)] + ([(9, 44, 11, 49), (24, 45, 26, 49)] if dry else []), walls=[(24, 19.25, 30, 24, S), (33, 18.25, 38, 24, S), (32, 21, 39, 24, S), (39, 14.25, 45, 19, S), (40, 24.25, 45, 29, S)], shore=[(24, 18, 30, 19), (33, 17, 38, 18), (39, 13, 45, 14), (40, 23, 45, 24)])
 
 
 MAPS = {39: _hall(), 6: _stage(), 17: _porch(), 26: _spring(), 32: _islands(), 35: _bridge(), 37: _throne(), 42: _ice(), -9: _meadow(), -32: _islands(True), 43: _dragon(), 28: _mountain(), 9: _caravans(), 10: _camp(), 30: _falls(), 31: _anchors(), 36: _tower(), 27: _cave(), 29: _fort()}
@@ -213,6 +213,8 @@ class Levels:
         house = place.raised | place.cover | place.hung | place.roofed | place.indoors | place.lone
         walk = np.where(self.fought < 0, place.walk, self.fought >= 2) | np.pad((town.a & 0x0C00) != 0, p) | house & (place.kind == LOW)
         walk &= place.kind != WATERY
+        alone = np.pad(place.standing & ((town.a & 0x8000) != 0), p)         # palms and rocks are cut out and stand by themselves: no way through
+        walk &= ~alone
         stairs = np.zeros(shape, bool)
         cut = lambda q: np.s_[max(0, int(q[1] // 1) + p) : int(-(-q[3] // 1)) + p, max(0, q[0] + p) : q[2] + p]
         for q in (*s.stairs, *s.falls):
@@ -238,8 +240,9 @@ class Levels:
         # water nobody has given a height lies as high as the land beside it; so do houses
         for q in s.walls:
             level[cut(q)] = q[4]
+        self.nothing = self.dark & ~walk & ~house & ~stairs if s.deep is not None else np.zeros(shape, bool)
         if s.deep is not None:
-            level[self.dark & ~walk & ~house & ~stairs] = s.deep
+            level[self.nothing] = s.deep
         rows = place.rows
         for y, x in np.argwhere(place.raised):            # a wall's front stands on the ground before it
             k = int(rows[y, x])
@@ -251,7 +254,7 @@ class Levels:
         if s.rest is not None and not s.floors:
             for q in s.flat:
                 stage[cut(q)] = True
-        for need in (house, wet, place.kind == LOW):
+        for need in (house, wet, place.kind == LOW, alone):
             for _ in range(40):
                 q = np.pad(np.where(stage, np.nan, level) if need is house else level, 1, constant_values=np.nan)
                 around = np.stack([q[2:, 1:-1], q[:-2, 1:-1], q[1:-1, 2:], q[1:-1, :-2]])
@@ -402,7 +405,8 @@ class Levels:
         if (x, y) in self.spec.doors:
             y += .49
         high = float(self.under(np.float64(x + .5), np.float64(y + .5)))
-        return 0.0 if high <= -3 else high                # who flies over nothing keeps to the height of the platforms
+        over = self.nothing[min(max(y + self.pad, 0), self.H - 1), min(max(x + self.pad, 0), self.W - 1)]
+        return 0.0 if over and high <= -3 else high       # who flies over nothing keeps to the height of the platforms
 
     def clear(self, place, town):
         sea = (place.kind == WATERY).tobytes()            # a lake may run dry
@@ -420,7 +424,7 @@ class Levels:
     def paint(self, *pictures):
         pass
 
-    def lift(self, parts):
+    def lift(self, parts, uv):
         out, p = [], self.pad
         for v in parts:
             v = np.array(v, np.float32).reshape(-1, 3, 8)
@@ -444,8 +448,38 @@ class Levels:
             dry = ~bed & (up + q[:, :, 1] < -.05) & (size[..., 0] > .7) & (up < -.05)
             v[:, :, 3:6] *= np.where(bed, 1.5 + np.clip((-.1 - q[:, :, 1]) / .4, 0, 1), np.where(dry, 1.5, 1))[..., None]     # told to the shader: this lies under water, or not
             v[:, :, 1] += up
+            if len(self.spec.stone or ()) == 4 and len(v):    # a bank that falls steeply to deep water is rock, not grass pulled long
+                steep = (np.ptp(q[:, :, 1], 1) < .8) & (np.ptp(q[:, :, 0], 1) < .3) & (np.ptp(q[:, :, 2], 1) < .3) & (np.ptp(v[:, :, 1], 1) > 1) & (v[:, :, 1].min(1) < -1)
+                out.append(self._rock(v[steep], uv))
+                v = v[~steep]
             out.append(v.reshape(-1, 8))
         return out
+
+    def _rock(self, tris, uv):
+        """The same triangles with the picture of rock, cut where it begins anew: once in every unit of height."""
+        out, (s, t) = [], self.spec.stone[-2:]
+        for tri in tris.astype(float):
+            way = 0 if abs(tri[:, 5].sum()) > abs(tri[:, 3].sum()) else 2
+            left = np.floor(tri[:, way].mean())
+            for k in range(int(np.floor(tri[:, 1].min())), int(np.ceil(tri[:, 1].max()))):
+                part = list(tri)
+                for sign, edge in ((1, k), (-1, -k - 1)):
+                    new = []
+                    for a, b in zip(part, part[1:] + part[:1]):
+                        da, db = sign * a[1] - edge, sign * b[1] - edge
+                        if da >= 0:
+                            new.append(a)
+                        if da * db < 0:
+                            new.append(a + (b - a) * da / (da - db))
+                    part = new
+                if len(part) < 3:
+                    continue
+                part = [c.copy() for c in part]
+                for c in part:
+                    c[6:8] = uv(np.float32(s + .02 + .96 * np.clip(c[way] - left, 0, 1)), np.float32(t + .02 + .96 * np.clip(k + 1 - c[1], 0, 1)))
+                for n in range(1, len(part) - 1):
+                    out += [part[0], part[n], part[n + 1]]
+        return np.array(out, np.float32).reshape(-1, 8)
 
     def float(self, v):
         """The surface of the water."""
@@ -579,7 +613,7 @@ class Levels:
                         k.face([(ax, a0[0], az), (ax, a1[0], az), (bx, a1[1], bz), (bx, a0[1], bz)], [(s + .02, t + .02), (s + .02, t + .98), (s + .98, t + .98), (s + .98, t + .02)],
                                (d[0], 0, d[1]), 1.5 if lo.min() < -.05 else 1)
                     continue
-                sx, sy = (self.spec.stone or ())[:2] or (int(place.sx[y, x]), int(place.sy[y, x]))
+                sx, sy = ((self.spec.stone or ())[-2:] if lo.min() < -.05 else (self.spec.stone or ())[:2]) or (int(place.sx[y, x]), int(place.sy[y, x]))
                 r = max(1, round(float((hi - lo).max())))
                 for q in range(r):
                     a0, a1 = hi + (lo - hi) * q / r, hi + (lo - hi) * (q + 1) / r

@@ -105,6 +105,8 @@ Then there is
   Everything is built as if the ground were flat and then lifted by the ground below it, while rock hangs like a net from one level to the next.
   `mounds.py` does stepped altars, `fences.py` wooden fences, `burrow.py` the cave under the mountain battle, `engine.py` the engine of the caravans, on the same lines and heights as the wagons, and `camp.py` the tents, which open while Max is in one, and the caravans on their wheels.
 * `niche.py` puts the wall behind the priest in three churches, with the holy sign on it. The game draws that sign on a square that looks like a wall top or like water.
+* `icerooms.py` builds the six small rooms on the lowest ice platform. The game draws such a room's wall top, its inside and its black front one below the other, so the top is set as far south as it was drawn too high. The walls get a doorway one can look through.
+Heights spread from a seed square over everything one can walk on (`levels.py`). A palm that was cut out of its square still blocks the way: otherwise the height of the shore runs into the bed of a drained lake.
 * `stakes.py` does the palisade of the harbour town with its gate, and the boards and logs beside it. The gate is only there while the map in memory has it.
 * a battlefield can begin in the middle of a map, so the game's square of a unit is counted from that corner. Heights are looked up with the corner added, or people stand in the air.
 

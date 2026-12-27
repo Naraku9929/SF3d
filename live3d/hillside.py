@@ -199,7 +199,7 @@ class Hills:
     def more_trees(self):
         return [(x - self.pad + .5, y - self.pad + .97) for y, x in np.argwhere(self.woods)]
 
-    def lift(self, parts):
+    def lift(self, parts, uv=None):
         out = []
         for v in parts:
             v = np.array(v, np.float32)
@@ -389,7 +389,7 @@ class Climb:
     def paint(self, *pictures):
         pass
 
-    def lift(self, parts):
+    def lift(self, parts, uv=None):
         out = []
         for v in parts:
             v = np.array(v, np.float32)

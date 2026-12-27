@@ -39,6 +39,7 @@ import terraces
 import rounds
 import sanctum
 import ship
+import icerooms
 import niche
 import statues
 import stairs
@@ -251,7 +252,7 @@ ROPE = {15: 6}                                         # the circus tent: canvas
 STANDING = {
     2: (ids("31e 31f 320 322 323 324 325 30c"), ids("3c 3e 4a 5b")),   # dead trees; a small dog's house
     3: (ids("31e 31f 320 322 323 324 325 30c"), ids("3c 3e 4a 5b")),
-    32: (ids("29b 365"), ids("2")),                          # palms
+    32: (ids("29b 365 360"), ids("2")),                          # palms
     40: (ids("2be"), ids("10 11 9 b")),
     26: (ids("2d8 304 2f2 2ea 2b7"), ids("4 2eb 303 2b9")),
     29: (ids("394 39e 39f 3a0 2d3 2d4 330 2ac"), ids("3")),
@@ -376,6 +377,7 @@ class Place:
             stakes.mark(self.number, self.counter, self.refloor)
             engine.mark(self.site, self.counter, self.refloor)
             story.mark(self.site, self.counter, self.refloor)
+            icerooms.mark(self.number, town, self.counter, self.refloor)
             if self.number == abbey.NUMBER:
                 abbey.mark(self.counter, self.refloor, *(m[PAD:-PAD, PAD:-PAD] for m in (self.hole, self.lift)))
         self.grey &= ~self.counter
@@ -697,6 +699,9 @@ class Place:
             mask = ~seen[1:-1, 1:-1]
             if self.number in CAVES and k == 0x2B7:
                 mask &= ~np.isin(art, (3, 4))             # not the shade on the water
+            if self.number == 32 and self.cut_art:        # the palm alone, without the edge of the lake drawn beside it; one of them is turned round
+                palm = self.cut_art[0][1]
+                mask &= palm if (mask & palm).sum() > (mask & palm[:, ::-1]).sum() else palm[:, ::-1]
             self.cut_art.append((art, mask))
 
     def cut_picture(self, pal):
@@ -1370,6 +1375,7 @@ class Place:
         camp.grass(self.site, pick)
         engine.grass(self.site, pick)
         story.grass(self.site, pick)
+        icerooms.grass(self.number, town, pick)
         if not self.room:
             stakes.grass(self.number, pick, self.refloor)
         pick[pick < 0] = np.where(inside[pick < 0], IN, OUT)
@@ -1684,7 +1690,7 @@ class Place:
             parts.append(quads(p, np.array([[0, 1, 0]], np.float32), t))
         parts += fences.build(self, PAD)
         if self.hills:
-            parts = self.hills.lift(parts) + self.hills.build(self)
+            parts = self.hills.lift(parts, self.uv) + self.hills.build(self)
             if self.number in CAVES:
                 parts += self._steps_of_rock()
         if self.number == armchair.NUMBER:
@@ -1695,6 +1701,7 @@ class Place:
         parts += story.doors(self, PAD, town)
         parts += stakes.build(self, PAD, town)
         parts += niche.build(self, PAD)
+        parts += icerooms.build(self, PAD, town)
         if self.site == -story.SEA and not self.room:
             parts += story.build(self, PAD, self.words_picture(town))
         self.solid = np.concatenate(parts)

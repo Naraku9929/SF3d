@@ -151,4 +151,4 @@ def build(place, pad, art):
     # the pattern on the floor
     l, t, r, d = x0 + 1.55, y0 + 2.75, x0 + 3.45, y0 + 4.1
     kit.face([(l, low + .015, t + .5), (l, low + .015, d + .5), (r, low + .015, d + .5), (r, low + .015, t + .5)], [(l, t), (l, d), (r, d), (r, t)])
-    return kit.out
+    return [np.asarray(v, np.float32) * np.float32([1, 1, 1, .8, .8, .8, 1, 1]) for v in kit.out]         # shorter normals: not under water

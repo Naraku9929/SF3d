@@ -18,7 +18,8 @@ CELL = 4  # water cells per map square
 HAZE = (28.0, 75.0)
 OUTLANDS = 1000  # added to a map's number: the land round it
 far = lambda src: src.replace("smoothstep(haze.x,haze.y,d)", "smoothstep(haze.x,haze.y,d)*0.85")  # towns are wider than the battlefield
-FS_TOWN = FS_WORLD.replace("uniform float water_on;", "uniform float water_on, sea_x, cut, floor_y; uniform vec3 hero;").replace(
+FS_TOWN = FS_WORLD.replace("uniform float water_on;", "uniform float water_on, sea_x, cut, floor_y, sunny; uniform vec3 hero;").replace(
+    "smoothstep(0.4,-2.4,P.y)", "smoothstep(0.4,-2.4,P.y)*(1.0-sunny)").replace(
     "smoothstep(0.4,-2.4,P.y)", "smoothstep(0.2,-1.6,P.y-(P.x>sea_x?floor_y:0.0))").replace(
     "if(water_on>0.5 && P.y<-0.95){ float w=smoothstep(-0.95,-1.3,P.y);",
     "float up=P.y-(P.x>sea_x?floor_y:0.0), high=length(N); if(high>1.3) up=-0.1-0.4*(high-1.5); if(water_on>0.5 && up<-0.1 && dot(N,N)>0.7){ float w=smoothstep(-0.1,-0.5,up);")
@@ -949,7 +950,8 @@ class TownScene(Scene):
     def scenery(self, common):
         for q in self.now:
             q.t_map.bind(0)
-            self.p_world.use(**common, water_on=1.0 if self.water else 0.0, sea_x=q.sea_x, floor_y=q.floor_y)
+            self.p_world.use(**common, water_on=1.0 if self.water else 0.0, sea_x=q.sea_x, floor_y=q.floor_y,
+                             sunny=float(getattr(q.place, "site", 0) == -story.SEA))       # the wide bed of the lake lies in the sun, unlike a pit
             self._lid(self.p_world, q)
             q.m_world.draw()
             if q.lids:
