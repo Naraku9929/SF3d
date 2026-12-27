@@ -19,7 +19,7 @@ def ways(place):
     out = []
     if place.room:
         return out
-    for l, t, r, b in camp.GANGWAY.get(place.number, ()):
+    for l, t, r, b in camp.GANGWAY.get(place.site, ()):
         if r - l == 1:                                    # planks from one wagon to the next
             for at, s, c in ((l, 1, l - 1), (r, -1, r)):
                 if _closed(place, c, t, PAD):
@@ -87,14 +87,14 @@ def build(place):
         face(pt(end, top, a0), pt(end, sill, a0), pt(end, sill, a1), pt(end, top, a1), want=out)
         face(pt(at, top, a0), pt(end, top, a0), pt(end, top, a1), pt(at, top, a1), want=(0, -1, 0))
         face(pt(at, sill + .01, a0), pt(end, sill + .01, a0), pt(end, sill + .01, a1), pt(at, sill + .01, a1), want=(0, 1, 0))
-        if place.number in camp.WAGONS:
-            l, t, r, b, *_ = camp.WAGONS[place.number][0]
+        if place.site in camp.WAGONS:
+            l, t, r, b, *_ = camp.WAGONS[place.site][0]
             wood, side = (l + 1.5, b - .5), [(l + 1.02, b - .98), (l + 1.02, b - .02), (l + 1.5, b - .02), (l + 1.5, b - .98)]
         else:
             side = [(w + .02, .02), (w + .02, 1.4), (w + .5, 1.4), (w + .5, .02)]
         for v, way in ((a0, 1), (a1, -1)):
             face(pt(at, top, v), pt(at, sill, v), pt(end, sill, v), pt(end, top, v), art=side, want=pt(0, 0, way))
-        if place.number in camp.WAGONS:                   # a frame round it
+        if place.site in camp.WAGONS:                   # a frame round it
             for lo, hi, v0, v1 in ((sill, top + .1, a0 - .1, a0), (sill, top + .1, a1, a1 + .1), (top, top + .1, a0, a1)):
                 kit.box(*sorted((at - s * .02, at + s * .03)), lo, hi, v0, v1, wood, wood, wood)
     return kit.out

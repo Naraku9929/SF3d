@@ -9,6 +9,8 @@ N = 8                                                     # pieces to a square
 MOUNDS = {16: [([(5, 21, 8, 24), (6, 24, 7, 25)], (5.04, 21.33, 7.96, 23.98), (5.29, 21.34, 7.7, 23.04), .8, (6.02, 23.04, 6.98, 24.98)),
                ([(15, 21, 18, 24), (16, 24, 17, 25)], (15.06, 21.33, 17.96, 23.98), (15.3, 21.34, 17.72, 23.04), .8, (16.02, 23.04, 16.98, 24.98)),
                ([(10, 19, 13, 22), (11, 22, 12, 23)], (10.02, 19.0, 12.98, 21.98), (10.33, 19.1, 12.67, 21.02), .8, (11.02, 21.02, 11.98, 22.98))],
+          31: [([(1, 21, 4, 24)], (1.33, 21.33, 3.67, 23.68), (1.35, 21.34, 3.65, 23.32), .7, (2.02, 22.66, 2.98, 23.98))],
+          -31: [([(1, 21, 4, 24)], (.99, 21.33, 4.01, 23.68), (1.0, 21.34, 4.0, 23.32), .7, (2.02, 22.66, 2.98, 23.98))],
           34: [([(47, 23, 50, 26)], (47.04, 22.35, 49.96, 25.96), (47.67, 22.36, 49.33, 25.31), .7, (48.0, 24.96, 48.98, 25.95)),
                ([(13, 18, 18, 20)], (13.02, 17.98, 17.98, 19.98), (14.02, 17.99, 16.98, 18.05), .9, (14.98, 18.0, 16.02, 19.7))]}
 # map: the height they stand on; each part: left, top, right, bottom of its top; where the drawing shows their sides
@@ -53,21 +55,23 @@ def seats(number):
 
 
 def ground(place, pad):
-    for x, y in squares(place.number):
+    for x, y in squares(place.site):
         place.hole[y + pad, x + pad] = True
 
 
 def build(place, pad):
-    if place.number not in MOUNDS and place.number not in RAILS:
+    if place.site not in MOUNDS and place.number not in RAILS:
         return []
     kit = Kit(place)
-    for m in MOUNDS.get(place.number, ()):
+    for m in MOUNDS.get(place.site, ()):
         foot, top, steps = m[1], m[2], m[4]
         for l, t, r, b in m[0]:
             if not place.own[t + pad, l + pad]:
                 continue
             cut = lambda lo, hi, more: sorted({*np.linspace(lo, hi, (hi - lo) * N + 1).round(4), *(q for q in more if lo < q < hi)})
             xs, ys = cut(l, r, (foot[0], foot[2], top[0], top[2], steps[0], steps[2], steps[0] - .01, steps[2] + .01)), cut(t, b, (foot[1], foot[3], top[1], top[3], steps[1], steps[3]))
+            if place.number == 31:                        # the shade between it and its steps
+                kit.face([(l, .002, t), (l, .002, b), (r, .002, b), (r, .002, t)], (3.95, 22.5))
             for y0, y1 in zip(ys, ys[1:]):
                 for x0, x1 in zip(xs, xs[1:]):
                     spot = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]

@@ -19,6 +19,11 @@ FALL, STONE = 10, (7, 24)                                  # its column; three s
 SERPENTS = [(16, 21, 1), (20, 21, -1), (16, 25, 1), (20, 25, -1)]                      # and which way each looks
 BARE = [((16, 20), (17, 20)), ((20, 20), (17, 20)), ((16, 24), (16, 23)), ((20, 24), (20, 23)), ((19, 21), (18, 21)), ((19, 22), (18, 22)),
         ((19, 25), (18, 25)), ((19, 26), (18, 26)), ((16, 21), (16, 23)), ((20, 21), (20, 23)), ((16, 25), (16, 23)), ((20, 25), (20, 23))]
+# The chain in the dragon's head: the fall dries up and uncovers a door. The game does it by changing the blocks of the fall's own squares:
+# the block behind the planks -> how low the water still hangs; the last one is the door standing open
+DRY = {0x348: -.92, 0x349: -.25, 0x34A: .4, 0x183: 1.05, 0x33: 9.0}
+STILL = {0x345: 1.05, 0x346: 1.2, 0x347: 1.4}              # with the door in full view, the block above it tells
+PIECES = {(NUMBER, 950 + i, 0): k for i, k in enumerate((0x2F9, 0x183, 0x182, 0x344))}
 RUNS = 0.3                                                 # and that it is water falling (see townscene.py)
 OFF = 0.5                                                  # length of a normal down here: tells the shader that this is not under water
 
@@ -139,7 +144,11 @@ def build(place, pad):
                  [(u + e, down(high[0])), (u + e, down(low[0])), (u + 1 - e, down(low[1])), (u + 1 - e, down(high[1]))])
     if own(FALL, 17):
         x, z, top = FALL, 16.985, TANK + 0.01
-        for k in range(3):                                 # the falling water, and the two planks before it
+        above, behind = place.fall
+        hangs = STILL.get(above, DRY.get(behind))
+        if hangs is not None:
+            passage(place, face, x, hangs, behind == 0x33)
+        for k in range(3 if hangs is None else 0):         # the falling water, and the two planks before it
             hi, lo = top + (WATER_AT - top) * k / 3, top + (WATER_AT - top) * (k + 1) / 3
             face([(x, hi, z), (x, lo, z), (x + 1, lo, z), (x + 1, hi, z)], [(x + e, 15 + k + e), (x + e, 16 + k - e - (0.68 if k == 2 else 0)), (x + 1 - e, 16 + k - e - (0.68 if k == 2 else 0)), (x + 1 - e, 15 + k + e)], RUNS)
         for a, b in ((8.6, 15.6), (16.6, 23.4)):
@@ -149,6 +158,33 @@ def build(place, pad):
             place.box[y + pad, x + pad] = 1.0
             serpent(place, out, x, y, way)
     return out
+
+
+def passage(place, face, x, hangs, is_open):
+    """The door behind the fall, two squares high, in a wall of stone up to the basin, and what is left of the water before it."""
+    fall, door, stone, rim = (place.kept_at(place.kept[950 + i, 0]) for i in range(4))
+    z, sill, top, edge, back, e = 17.012, WALK + .012, WALK + 1.9, TANK + .01, 16.1, .02
+    pic = lambda q, l, t, r, b: [(q[0] + l, q[1] + t), (q[0] + l, q[1] + b), (q[0] + r, q[1] + b), (q[0] + r, q[1] + t)]
+    front = lambda hi, lo, z: [(x, hi, z), (x, lo, z), (x + 1, lo, z), (x + 1, hi, z)]
+    face(front(edge, top, z), pic(stone, e, e, 1 - e, edge - top))
+    if is_open:
+        black = [(door[0] + .03, door[1] + .04)] * 4
+        face(front(top, sill, back), black)
+        face([(x + .01, top, z), (x + .01, sill, z), (x + .01, sill, back), (x + .01, top, back)], pic(stone, e, e, 1 - e, 1 - e))
+        face([(x + .99, top, back), (x + .99, sill, back), (x + .99, sill, z), (x + .99, top, z)], pic(stone, e, e, 1 - e, 1 - e))
+        face([(x, top, z), (x, top, back), (x + 1, top, back), (x + 1, top, z)], black)
+    else:
+        face(front(top, sill, z), pic(door, e, e, 1 - e, 1 - e))
+    grey = (rim[0] + .5, rim[1] + .8)
+    if hangs > edge:                                       # the basin has a rim now
+        block(face, x, x + 1, edge - .16, edge + .1, 16.8, z + .01, (rim[0] + .1, rim[1] + .72, rim[0] + .9, rim[1] + .9), grey)
+    # a slab before the door, up to the planks
+    l, t = stone
+    block(face, x + .005, x + .995, WALK - .3, sill, 17.013, 18.34, (l + e, t + e, l + 1 - e, t + 1 - e), (l + .3, t + .5))
+    hi, n = edge, max(1, round(edge - hangs))
+    for k in range(n if hangs < edge else 0):
+        a, b = hi + (hangs - hi) * k / n, hi + (hangs - hi) * (k + 1) / n
+        face(front(a, b, z + .03), pic(fall, e, e, 1 - e, 1 - e), RUNS)
 
 
 def block(face, x0, x1, y0, y1, z0, z1, top, side):

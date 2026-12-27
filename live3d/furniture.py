@@ -10,11 +10,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+import mounds
 import tavern
 
 SQ = 24
 WOOD, EDGE, LINE, LIGHT = 15, 13, 14, 10
 OFF = (1, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 35, 36, 37, 39, 42, 43)   # maps with no furniture of these kinds
+NO_CHESTS = (1, 15, *range(18, 26), 39, 42, 43)            # the circus has its own (circus.py)
 TALL = 1.25 / SQ                                          # how high one picture row of a front stands
 CHEST = 0.62
 ARMOUR = {4: [(34, 27)], 5: [(11, 4), (15, 7), (21, 7), (42, 10), (5, 15)], 6: [(32, 8)], 11: [(3, 10)]}   # suits of armour: the square of the head
@@ -121,17 +123,17 @@ def find(number, art, blocked, cap, words_art):
     and the squares of wall that a piece hid."""
     h, w = blocked.shape
     pieces, floor, below, wall = [], np.zeros((h, w), bool), np.zeros((h, w), bool), np.zeros((h, w), bool)
-    if number in OFF:
+    if number in NO_CHESTS:
         return pieces, floor, below, wall
     cells = art.reshape(h, SQ, w, SQ).swapaxes(1, 2)
     seen, text = {}, np.empty((h, w), object)
-    chests = [words_art(k) for k in (0, 1)] if number < 18 else []
+    chests = [words_art(k) for k in (0, 1)]
     for v in range(h):
         for u in range(w):
             c = cells[v, u]
             key = c.tobytes()
             if key not in seen:
-                seen[key] = "chest" if any((c == k).mean() > 0.95 for k in chests) else read(c)
+                seen[key] = "chest" if any((c == k).mean() > 0.95 for k in chests) else "." * SQ if number in OFF else read(c)
             text[v, u] = seen[key]
     for u in range(w):
         now = None                                        # the piece still going on
@@ -141,7 +143,7 @@ def find(number, art, blocked, cap, words_art):
                 pieces.append(p)
         for v in range(h):
             t = text[v, u]
-            if t == "chest" and blocked[v, u]:
+            if t == "chest":
                 close(now, v); now = None
                 pieces.append(Piece("chest", u, [(v, 1, 11)], [(v, 11, 24)], foot=v + 1.0))
                 continue
@@ -187,7 +189,7 @@ def find(number, art, blocked, cap, words_art):
     if number in tavern.NUMBERS and blocked[tavern.CABINET[0][::-1]]:
         pieces += [Piece("shelf", x, [], [(y, 0, SQ), (y + 1, 0, 8)], foot=y + 1.0) for x, y in tavern.CABINET]
     for x, y in SIGNS.get(number, ()):
-        if np.isin(cells[y, x][4:14, 2:22], (LIGHT, EDGE, WOOD)).mean() > 0.4:      # the game may have put something else there
+        if np.isin(cells[y, x][4:14, 2:22], (5, LIGHT, EDGE, LINE, WOOD)).mean() > 0.9:      # the game may have put something else there
             pieces.append(Piece("sign", x, [], [(y, 3, 15)], foot=y + 0.9))
     for p in pieces:                                      # the back of a shelf's top, drawn on the free square behind it
         v = p.top[0][0] if p.kind == "shelf" and p.top and p.top[0][1] == 0 else 0
@@ -297,7 +299,7 @@ def build(place):
                 X, Y = p.x, v
             return X + 0.02, Y + a / SQ + 0.004, X + 0.98, Y + b / SQ - 0.004
         n_top, n_front = sum(b - a for _, a, b in p.top), sum(b - a for _, a, b in p.front)
-        up = float(place.lift[j, i])
+        up = float(place.lift[j, i]) + (mounds.seats(place.site).get((p.x, j - _pad(place)), 0.0) if p.kind == "chest" else 0.0)
         if p.kind in ("figure", "sign"):
             place.box[j, i] = 0.6
             out += (_figure if p.kind == "figure" else _sign)(place, p, at, up, WOOD_, EDGE_)

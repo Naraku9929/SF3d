@@ -6,6 +6,7 @@ from sf1state import L, draw_words, paint_sprites, sprite_list, sprite_pixels, u
 import camp
 import joined
 import keep
+import story
 import storeys
 import vista
 from atlas import Atlas
@@ -510,6 +511,9 @@ class TownScene(Scene):
         q = self.parts.get(name)
         if q is not None and q.key == key:
             return q
+        if q is not None and q.place.site != story.site(k, t.a) and not self.crew:
+            self.parts.pop(name).free()                   # the story has changed the whole place
+            q = None
         if self.crew:
             if q is not None and (q.key, key) in q.pieces:
                 q.turn(key)
@@ -589,7 +593,7 @@ class TownScene(Scene):
                         continue
                     key, state, tiles, pal = job
                     q = self.parts.get(n)
-                    if q is not None and q.key[3] == key[3] and not q.failed:
+                    if q is not None and q.key[3] == key[3] and not q.failed and q.place.site == story.site(n[0], state[0]):
                         self._ask(h, n, q.key, key, tiles, pal)
                     else:
                         h.give("place", (n, key), n, key, state, tiles, pal, n[2] if n[1] == 0 and joined.group(n[0]) else None)
@@ -662,6 +666,11 @@ class TownScene(Scene):
         if roof:
             near[0] = 0.5
         todo += [(n, q.key, (q.key[0], q.key[1], r, q.key[3])) for r, n in near.items() if r != roof]
+        before = q.key
+        for i, (a1, b1) in enumerate(story.coming(self.name[0], a, b, me.x, me.y, t.a, t.b) if not self.name[1] else ()):
+            after = (a1.tobytes(), b1.tobytes(), roof, q.key[3])
+            todo.append((-9 + i, before, after))
+            before = after
         shut = (a & 0x0C00) != 0
         seen = set()
         for y, x in sorted(map(tuple, np.argwhere(shut[y0 : me.y + 10, x0 : me.x + 10]) + (y0, x0)), key=lambda p: d(*p)):

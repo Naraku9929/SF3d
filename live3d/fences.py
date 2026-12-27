@@ -23,8 +23,8 @@ PICKETS = {9: ((18, 5), 17.0, 22.95, 5.88, (17, 5, 23, 6))}
 HIGH, POST, RAIL, FAR = .82, .085, .03, 1.5               # how high; half as thick; so far apart at most
 
 
-def mark(number, *masks):
-    for x0, y0, x1, y1 in FENCES.get(number, ((), (), ()))[2]:
+def mark(number, site, *masks):
+    for x0, y0, x1, y1 in FENCES.get(site, ((), (), ()))[2]:
         for m in masks:
             m[y0:y1, x0:x1] = True
     if number in PICKETS:
@@ -54,7 +54,7 @@ def _pickets(place, pad):
 
 
 def _fence(place, pad):
-    if place.number not in FENCES:
+    if place.site not in FENCES:
         return []
     (u, v), lines, _ = FENCES[place.number]
     if not place.own[v + pad, u + pad]:

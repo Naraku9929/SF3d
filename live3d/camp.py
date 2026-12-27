@@ -14,6 +14,7 @@ WALL, PEAK, EAVE = 1.62, 2.75, .22                        # of a tent: its walls
 # map: each tent: left, top, right, bottom of its drawing; its doorways; a column of plain canvas in its back
 TENTS = {9: [(37, 6, 41, 11, (38,), 38), (16, 26, 28, 34, (19, 24), 20), (31, 26, 38, 33, (34,), 33)],
          10: [(8, 8, 12, 13, (9,), 9), (26, 4, 35, 13, (30,), 28), (36, 5, 43, 12, (39,), 38), (20, 26, 28, 33, (23,), 22)]}
+TENTS[-9] = TENTS[9][:1]                                  # the one on the bank stays when the caravans leave
 # each wagon: left, top, right, first row of its wheels; the column of its steps, their last row
 WAGONS = {9: [(9, 15, 18, 23, 13, 24), (19, 15, 28, 23, 23, 24), (30, 15, 39, 23, 34, 24)],
           10: [(14, 9, 23, 17, 18, 19), (8, 20, 17, 28, 12, 30), (26, 15, 35, 23, 30, 24)]}
@@ -48,13 +49,13 @@ def mark(number, *masks):
 
 def trim(place, walls):
     """The wagons end above the ground."""
-    if place.number not in WAGONS:
+    if place.site not in WAGONS:
         return walls
     out = []
     for v in walls:
         q = np.array(v, np.float32).reshape(-1, 8)
         out.append(q)
-        for l, t, r, b, *_ in WAGONS.get(place.number, ()):
+        for l, t, r, b, *_ in WAGONS.get(place.site, ()):
             m = (q[:, 0] > l - .3) & (q[:, 0] < r + .3) & (q[:, 2] > t - .3) & (q[:, 2] < b + .3) & (q[:, 1] < FLOOR - .28) & (np.repeat(np.abs(q[::3, 4]), 3) < .5)
             q[m, 1] = FLOOR - .28
     return out
@@ -63,7 +64,7 @@ def trim(place, walls):
 def grass(number, pick):
     """What lies under them."""
     for l, t, r, b, *_ in TENTS.get(number, ()):
-        GRASS = 0x3C if (number, l) == (9, 37) else 0xD3  # that one stands on the bank
+        GRASS = 0x3C if (abs(number), l) == (9, 37) else 0xD3  # that one stands on the bank
         pick[t:t + 2, l:r] = pick[t:b, l] = pick[t:b, r - 1] = pick[b - 2 : b, l:r] = GRASS
     for l, t, r, b, x, last in WAGONS.get(number, ()):
         pick[b : last + 1, l:r] = GRASS
@@ -203,21 +204,21 @@ def _wheel(kit, x, y, z, middle, way):
 
 
 def build(place, pad, high):
-    if place.number not in WAGONS or place.room:
+    if place.site not in TENTS or place.room:
         return []
     kit = Kit(place)
-    for i, tent in enumerate(TENTS.get(place.number, ())):
+    for i, tent in enumerate(TENTS.get(place.site, ())):
         if place.own[tent[1] + pad, tent[0] + pad]:
             _tent(kit, tent, place.tented != i + 1)
-    for l, t, r, b in GANGWAY.get(place.number, ()):
+    for l, t, r, b in GANGWAY.get(place.site, ()):
         if place.own[t + pad, l + pad]:
-            w = WAGONS[place.number][0]
+            w = WAGONS[place.site][0]
             for x in range(l, r):
                 for y in range(t, b):
                     kit.face([(x, 0, y), (x, 0, y + 1), (x + 1, 0, y + 1), (x + 1, 0, y)], pic(place.w + w[0], w[3], place.w + w[0] + 1, w[3] + 1))
             if r - l == 1:                                # planks from one wagon to the next
                 kit.box(l, r, FLOOR - .16, FLOOR + .01, t, b, (l, t, r, b), (l + .5, t + .5), (l + .5, t + .5))
-    for w in WAGONS.get(place.number, ()):
+    for w in WAGONS.get(place.site, ()):
         if place.own[w[1] + pad, w[0] + pad]:
             _wagon(kit, w, bool(place.cover[w[1] + 2 + pad, w[0] + 2 + pad]), high + FLOOR)
     return kit.out

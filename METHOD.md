@@ -89,6 +89,8 @@ Then there is
 * **Furniture** (`_boxes`): the drawing of a table or chest has a top and a front as well, so it becomes a box with both.
   Shelves, counters, crates and chests (`furniture.py`) are first recognised by the colours of their rows, because one piece is often drawn across
   several squares, with its back on the wall behind it and its foot on the floor before it. Each is then built whole, and the wall and floor get plain pictures.
+  A chest is always one of the first two blocks of the tileset, so it is known by its block and not by its colours. On uneven ground it
+  stands level, at the height of the floor from which one opens it.
 * **Round things** (`rounds.py`): tables, barrels, jars and wells are a profile turned about an axis, with the game's picture wrapped round.
 * **Trees** are cut out of their square and always face the camera. So are characters, whose pose depends on where one looks from:
   the game has three views of each and the fourth is mirrored.
@@ -135,6 +137,17 @@ The game draws some back walls so low that a bookcase under them has no depth le
 squares below the wall's top) and puts the wall a square further back, with floor in front of it. A wall beside an opening only gets thinner.
 
 Where a town has a hill of its own at the edge of its map, `PEAK` in `vista.py` makes the hills outside as high, and both sides share the same corner heights.
+
+### Places the story changes
+
+When a map loads, the game copies parts of it over other parts if certain events have happened: spare drawings lie beside the real place.
+Most of these changes are read like any other block. `story.py` holds the ones that change a place as a whole (a caravan that has left, a lake that
+has run dry, an altar that has moved): one square of each such map tells which of the two it is, and the map is built anew when that square changes.
+It also holds changes that run in steps while one watches. The helpers prepare every step as soon as Max comes near (`coming`), otherwise
+the view would jump from the first to the last. The passage behind the waterfall in the castle hall is in `pools.py`.
+
+To check a change: copy the same blocks in a test copy of the running game, well away from Max (the app falls back to the original picture
+when the squares around him are not the ones on screen), and walk back.
 
 ## 6. Water, light and things in the way
 

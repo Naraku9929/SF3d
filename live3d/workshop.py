@@ -13,6 +13,8 @@ import threading
 from collections import OrderedDict
 from pathlib import Path
 
+import story
+
 HERE = Path(__file__).resolve().parent
 LOOK = ("solid", "trees", "cuts", "box", "rock", "kind", "raised", "Z0", "Z1", "arch", "tall", "clearing", "porch", "slope", "cover", "cover0", "high", "flights", "hung", "stub", "lone", "walk", "own", "fires", "tented", "engine")  # what a door changes
 
@@ -104,7 +106,9 @@ class Builder:
         import copy
         from townview import Place
         k = name[0]
-        if name not in self.places:
+        if name not in self.places or self.places[name].site != story.site(k, state[0]):     # new, or not the place it was
+            for q in [q for q in self.drawn if q[0] == name]:
+                del self.drawn[q]
             self.places[name] = Place(self._town(k, state), self.atlas.words(k), tiles, current, self.atlas.ground(k), name[1] or 0)
         img, look = self._draw(name, key, state, tiles, pal)
         p = copy.copy(self.places[name])

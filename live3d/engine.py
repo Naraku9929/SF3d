@@ -32,18 +32,18 @@ def top_of(place):
 
 def blocks(place, x, y, z):
     """Is this point inside one of its walls?"""
-    if place.number not in LEFT or place.room:
+    if place.site not in LEFT or place.room:
         return False
-    x -= LEFT[place.number] - 40
+    x -= LEFT[place.site] - 40
     if not 40 <= x <= 46 or not BACK <= z <= FRONT or not .3 < y < top_of(place):
         return False
     return z > FRONT - THICK or z < BACK + THICK or x > 45 or 43 < x and z < 20 and y < camp.FLOOR + 1.25
 
 
 def build(place, pad):
-    if place.number not in LEFT or place.room or not place.own[18 + pad, LEFT[place.number] + pad]:
+    if place.site not in LEFT or place.room or not place.own[18 + pad, LEFT[place.site] + pad]:
         return []
-    d = LEFT[place.number] - 40
+    d = LEFT[place.site] - 40
     kit = Kit(place)
     X = lambda x: x + d                                   # both camps have the same drawing
     A = lambda l, t, r, b: (l + d, t, r + d, b)

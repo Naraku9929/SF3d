@@ -14,7 +14,7 @@ GROUND, WATERY, TREE, WALL, LOW, ROCK, VOID = range(7)
 
 
 class Spec:
-    def __init__(self, floors, stairs=(), flat=(), falls=(), cliffs=(), stone=None, walls=(), rooms=None, built=(), bare=False, deep=None, doors=(), sea=None, rest=None, crag=None, mason=(), pave=None, light=(), shore=(), gates=()):
+    def __init__(self, floors, stairs=(), flat=(), falls=(), cliffs=(), stone=None, walls=(), rooms=None, built=(), bare=False, deep=None, doors=(), sea=None, rest=None, crag=None, mason=(), pave=None, light=(), shore=(), gates=(), nooks=()):
         """floors: (x, y, height) of one square of each level. stairs: left, top, right, bottom, height at the top edge, at the bottom edge.
         flat: left, top, right, bottom, height of squares that are set by hand. falls: water that falls, given like stairs.
         crag: left, top, right, bottom of ground that falls off as bare rock, and the first of 4 x 2 squares with the picture of it.
@@ -25,12 +25,13 @@ class Spec:
         net. With a sixth number it stands that much higher than the floor there, as a parapet does, and shows its own picture from above;
         else it has the picture of the square pave, or of a seventh one, which goes on as far as the foot of the wall that is drawn there.
         shore: water behind a house, where the top of its back wall is drawn.
+        nooks: like flat, for floor among walls whose house stands higher.
         gates: doors in such a wall: one steps on their squares to go in.
         light: floor that is drawn in the shade of a wall which does not stand there now; it gets the picture of pave too.
         doors: (x, y) of ways into the rock, which stand up. Stairs with an "x" at the end climb sideways: height at the left, at the right. rooms: how high the squares lie from which stairs lead to other rooms."""
         self.floors, self.stairs, self.flat, self.falls = floors, stairs, flat, falls
         self.cliffs, self.stone, self.walls, self.rooms = cliffs, stone, walls, rooms or {}
-        self.shore = shore
+        self.shore, self.nooks = shore, nooks
         self.crag, self.mason, self.pave, self.light, self.gates = crag, mason, pave, light, gates
         self.built, self.bare, self.deep, self.doors, self.sea, self.rest = built, bare, deep, doors, sea, rest
 
@@ -38,6 +39,11 @@ class Spec:
 def _caravans():                                          # the meadow, and the wooded bank round it
     U = 1.3
     return Spec([(20, 7, U), (30, 5, U), (38, 11, U), (20, 14, 0)], [(22, 8, 23, 10, U, 0), (7, 13, 8, 15, U, 0), (38, 12, 39, 14, U, 0)], [(-12, -12, 61, 0, 8.5), (40, 15, 48, 25, 0)], built=[(37, 6, 41, 11), (17, 5, 23, 6), (16, 26, 28, 34), (31, 26, 38, 33)])
+
+
+def _meadow():                                            # the same once the caravans have left
+    U = 1.3
+    return Spec([(20, 7, U), (30, 5, U), (38, 11, U), (20, 14, 0)], [(22, 8, 23, 10, U, 0), (7, 13, 8, 15, U, 0), (38, 12, 39, 14, U, 0)], [(-12, -12, 61, 0, 8.5)], built=[(37, 6, 41, 11), (17, 5, 23, 6)])
 
 
 def _camp():                                              # the caravans' camp below a steep hillside
@@ -91,7 +97,8 @@ def _fort():                                              # the grey fort: its y
 def _cave():                                              # the hall of darkness: a pit round the rock on which the enemy waits
     L, M, T = 1.0, 2.6, 4.6
     return Spec([(13, 25, L), (4, 22, L), (4, 12, M), (13, 13, M), (14, 5, T), (8, 21, M), (17, 21, M)], [(13, 20, 15, 22, M, L), (14, 8, 15, 10, T, M), (3, 18, 5, 20, M, L), (13, 30, 15, 32, L, 0)],
-                [(-12, 32, 40, 44, 0)], cliffs=[(8, 3, 20, 10), (8, 10, 11, 15), (9, 12, 21, 15), (7, 20, 12, 24), (16, 20, 21, 24), (0, 27, 28, 32)], built=[(0, 0, 28, 27)], deep=-3.0)
+                [(-12, 32, 40, 44, 0)], cliffs=[(8, 3, 20, 10), (8, 10, 11, 15), (9, 12, 21, 15), (7, 20, 12, 24), (16, 20, 21, 24), (0, 27, 28, 32)], built=[(0, 0, 28, 27)], deep=-3.0,
+                nooks=[(23, 19, 25, 20, L), (25, 17, 26, 20, L)])          # the corner with the skull and the hidden chest
 
 
 def _mountain():                                          # the fight on the side of a mountain: down five flights of stairs
@@ -154,14 +161,14 @@ def _spring():                                            # the cave with the wa
     return Spec([(5, 6, T)], [(6, 8, 7, 10.67, T, 0)], sea=0, rest=0)
 
 
-def _islands():                                           # the lake within the big island lies far below the sea, which falls down into it
-    L, S, R = -2.8, .8, 3.0                               # the houses beside it stand on stilts; R: the rim behind the shrine in the sand
-    return Spec([(15, 46, L), (22, 44, L), (18, 48, L), (10, 14, 0), (24, 40, 0), (30, 41, 0), (12, 52, 0), (60, 21, R), (55, 25, R), (65, 21, R), (70, 23, R), (60, 30, 0), (69, 30, 0), (53, 28, 0)],
-                [(22, 38.67, 23, 43, 0, L), (25, 42, 26, 44, 0, L), (27, 23, 28, 25, S, 0), (33, 23.33, 34, 25, S, 0), (41, 18, 42, 20, S, 0), (42, 28, 43, 30, S, 0), (68, 23.33, 69, 30, R, 0)], falls=[(18, 37, 19, 42, 0, L), (9, 43, 10, 45, 0, L)], sea=0, rest=0, stone=(25, 23), crag=(52, 20, 72, 28, 60, 25),
+def _islands(dry=False):                                           # the lake within the big island lies far below the sea, which falls down into it
+    L, S = -2.8, .8                                       # the houses beside it stand on stilts
+    return Spec([(15, 46, L), (22, 44, L), (18, 48, L), (10, 14, 0), (24, 40, 0), (30, 41, 0), (12, 52, 0)],
+                [(22, 38.67, 23, 45 if dry else 43, 0, L), (25, 42, 26, 44, 0, L), (27, 23, 28, 25, S, 0), (33, 23.33, 34, 25, S, 0), (41, 18, 42, 20, S, 0), (42, 28, 43, 30, S, 0)], falls=[] if dry else [(18, 37, 19, 42, 0, L), (9, 43, 10, 45, 0, L)], sea=0, rest=0, stone=(25, 23),
                 cliffs=[(24, 24, 30, 25), (32, 24, 39, 25), (39, 19, 45, 20), (40, 29, 45, 30)], walls=[(24, 19.25, 30, 24, S), (33, 18.25, 38, 24, S), (32, 21, 39, 24, S), (39, 14.25, 45, 19, S), (40, 24.25, 45, 29, S)], shore=[(24, 18, 30, 19), (33, 17, 38, 18), (39, 13, 45, 14), (40, 23, 45, 24)])
 
 
-MAPS = {39: _hall(), 6: _stage(), 17: _porch(), 26: _spring(), 32: _islands(), 35: _bridge(), 37: _throne(), 42: _ice(), 43: _dragon(), 28: _mountain(), 9: _caravans(), 10: _camp(), 30: _falls(), 31: _anchors(), 36: _tower(), 27: _cave(), 29: _fort()}
+MAPS = {39: _hall(), 6: _stage(), 17: _porch(), 26: _spring(), 32: _islands(), 35: _bridge(), 37: _throne(), 42: _ice(), -9: _meadow(), -32: _islands(True), 43: _dragon(), 28: _mountain(), 9: _caravans(), 10: _camp(), 30: _falls(), 31: _anchors(), 36: _tower(), 27: _cave(), 29: _fort()}
 
 
 def height(number, x, y):
@@ -184,9 +191,9 @@ def _flood(free, starts):
 
 
 class Levels:
-    def __init__(self, number, pad, ground, picture):
+    def __init__(self, number, pad, ground, picture, site=None):
         """ground: what the battles there say of each square, or None. picture: the map as drawn."""
-        self.spec, self.pad, self.corner, self.leaks, self.sea = MAPS[number], pad, None, [], None
+        self.spec, self.pad, self.corner, self.leaks, self.sea = MAPS.get(site) or MAPS[number], pad, None, [], None
         self.fought = np.pad(ground if ground is not None else np.full((picture.shape[0] // 24, picture.shape[1] // 24), -1), pad, constant_values=-1)
         h, w = picture.shape[0] // 24, picture.shape[1] // 24
         self.drawing, self.chasm = picture if number == chasm.NUMBER else None, None
@@ -240,9 +247,13 @@ class Levels:
             if k and np.isfinite(foot):
                 part = level[y : y + k + 1, x]
                 part[np.isnan(part)] = foot
+        stage = np.zeros(shape, bool)                     # a raised floor in a room says nothing of how high its house stands
+        if s.rest is not None and not s.floors:
+            for q in s.flat:
+                stage[cut(q)] = True
         for need in (house, wet, place.kind == LOW):
             for _ in range(40):
-                q = np.pad(level, 1, constant_values=np.nan)
+                q = np.pad(np.where(stage, np.nan, level) if need is house else level, 1, constant_values=np.nan)
                 around = np.stack([q[2:, 1:-1], q[:-2, 1:-1], q[1:-1, 2:], q[1:-1, :-2]])
                 best = np.where(np.isfinite(around), around, -99).max(0)
                 new = need & np.isnan(level) & (best > -99)
@@ -269,17 +280,20 @@ class Levels:
             self.cliff[y + p, x + p] = True
         if s.rest is not None:
             level[np.isnan(level) & ~stairs & ~self.cliff] = s.rest
+        chests = [(round(q.foot - 1) + p, q.x + p) for q in place.pieces if q.kind == "chest"]
+        for q in chests:
+            self.cliff[q] = False
         house &= ~self.cliff
         level[self.cliff] = np.nan
         # a house stands level, with its eaves and all: how high, for what lies up to a square beside it
         from townview import blobs
         self.house = np.full(shape, np.nan)
         for m in blobs(house & ~inner):
-            h = level[m & np.isfinite(level)]
+            h = level[m & np.isfinite(level) & ~stage]
             if not len(h):
                 continue
             v, n = np.unique(np.round(h, 3), return_counts=True)
-            level[m & ~walk & (place.kind != LOW)] = v[n.argmax()]
+            level[m & ~walk & ~stage & (place.kind != LOW)] = v[n.argmax()]
             wide = np.zeros_like(m)
             for a in (-1, 0, 1):
                 for b in (-1, 0, 1):
@@ -287,10 +301,18 @@ class Levels:
             self.house[wide & np.isnan(self.house) | m] = v[n.argmax()]
         for q in s.walls:
             level[cut(q)] = self.house[cut(q)] = q[4]
+        for q in s.nooks:
+            level[cut(q)] = self.house[cut(q)] = q[4]
         for q in s.shore:
             level[cut(q)] = self.house[cut(q)] = s.sea
+        for y, x in chests:                               # a chest stands level, on the floor one opens it from
+            near = next((level[q] for q in ((y + 1, x), (y, x - 1), (y, x + 1), (y - 1, x)) if walk[q] and np.isfinite(level[q])), np.nan)
+            if np.isfinite(near) and not self.cliff[y, x]:
+                level[y, x] = near
         own = (walk | (place.kind == LOW)) & np.isfinite(level) & ~place.raised & ~place.cover & ~place.hung
         self.house[own] = level[own]
+        for q in chests:
+            self.house[q] = level[q]
         self.fall = np.zeros(shape, bool)
         for q in s.falls:
             self.fall[cut(q)] = True
