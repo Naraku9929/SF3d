@@ -1,6 +1,9 @@
 """Battles fought inside a town or castle: the scenery is the same map one walks through in peace, without its roofs.
 The headquarters is run by the game in the same way: a battlefield without enemies, region -1 (InitializeHeadquarters)."""
+from dataclasses import replace
+
 import numpy as np
+
 import joined
 import storeys
 from scene import FOG, Scene
@@ -53,16 +56,18 @@ class StreetScene(TownScene):
             apart = k in storeys.FIELDS or k in storeys.ROOMS and all(storeys.region(k, u, v) == 0 for u in (x, x + bt.width - 1) for v in (y, y + bt.height - 1))
             self.region = room if k == 28 else 0 if self.out or apart else None        # a battle in the open: without the rooms drawn beside the map
             self.fog = (0.0, 0.0, 0.0) if storeys.dark(k, self.region) else FOG
-            ox, oz = joined.offset(k) if self.out else (0, 0)
-            self.base = np.array([ox + x, 0, oz + y])
+            self.base = self._hang(k, room if self.out else None) + (x, 0, y)      # the cave hangs behind its door
             town.ram = rd.r
             self.part = self._part(town, tiles, base, k)
             self.now = [self.part]
-            for q in joined.neighbours(k, rd.r) if self.out else ():
+            for q in joined.neighbours(k, rd.r) if self.out and not room else ():
                 self.now.append(self._part(self.atlas.town(q), self.atlas.tiles(q), self.atlas.palette(q), k, 0))
             self.world, self.shown = self.place, {}
         self.flash(bt, rd.map_tiles(bt), self.key)
         Scene._units(self, bt, tiles, np.concatenate([base[:32], base[32:]]))
+        if k == 28:                                       # who is not in the same place as Max is out of sight
+            bt = replace(bt, units=[u for u in bt.units if storeys.region(k, x + u.x, y + u.y) == room])
+            self.shown = {u.slot: self.shown[u.slot] for u in bt.units}
         Scene._hud(self, bt, tiles, now)
         self.bt = bt
 

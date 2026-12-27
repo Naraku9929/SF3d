@@ -35,7 +35,7 @@ neighbouring maps from the ROM by the game's own routines, run in a separate sma
 
 * the seven overworld maps become one land,
 * a town and its castle become one place. The game's table of exits says which squares coincide,
-* the quarry of the mountain battle lies at the end of Bustoke's east road (`quarry.py`). That place is made up: in the game the overworld lies between them.
+* the quarry of the mountain battle lies at the end of Bustoke's east road (`quarry.py`). The road climbs on past the village's edge to the top of the quarry's north stairs. That place is made up: in the game the overworld lies between them.
 * west of Bustoke the drawing shows sky with peaks along the bottom: a view into the distance. In 3D that is a forest far below and a made-up range of mountains behind it (`_range` in `hillside.py`). The edge of the ground there runs slantwise through its squares, so those squares are folded along it.
 * a long staircase in a room of its own (`Climb` in `hillside.py`): the room is built level and then leans up along its stairs, walls and all, so that its top meets the room above.
 * trees that share a square with rock, a roof or a wall (`BESIDE` in `townview.py`): found by comparing every square of every map with the squares that hold a whole tree. Without this they are painted flat on the slope.

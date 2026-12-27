@@ -21,7 +21,7 @@ MORE = 14                                                # the mountain goes on 
 LEDGES = [(10, 6, 18, 13, TOP), (9, 7, 10, 13, TOP), (8, 8, 9, 13, TOP), (7, 9, 8, 13, TOP), (6, 10, 7, 13, TOP), (5, 11, 6, 11, TOP), (17, 7, 21, 9, TOP), (10, 16, 21, 17, YARD), (11, 20, 27, 21, UPPER), (11, 21, 21, 22, UPPER), (22, 19, 28, 21, UPPER),
           (11, 27, 29, 28, MAIN), (20, 28, 28, 29, MAIN), (22, 26, 28, 27, MAIN), (30, 23, 35, 24, SIDE), (5, 22, 9, 24, SMALL), (3, 16, 6, 18, PATCH),
           (6, 30, 9, 33, LOW), (6, 32, 15, 33, LOW), (8, 33, 13, 34, LOW), (21, 32, 28, 33, LOW), (22, 33, 26, 34, LOW), (30, 31, 33, 32, LOW),
-          (37, 28, 42, 29, MAIN), (29, 11, 34, 13, TOP), (16, -12, 23, -4, SUMMIT), (23, -6, 24, -4, SUMMIT)]
+          (29, 11, 34, 13, TOP), (16, -12, 23, -4, SUMMIT), (23, -6, 24, -4, SUMMIT)]
 BRINK = {(9, 6), (8, 7), (7, 8), (6, 9), (5, 10)}         # where the ground ends in the middle of a square, from its left front to its right back corner
 # what climbs, corner by corner: columns, then the height at each row
 CLIMBS = [((8, 9), {12: TOP, 23: SMALL}), ((13, 14), {17: YARD, 20: UPPER}), ((21, 22), {21: UPPER, 27: MAIN}), ((23, 24), {29: MAIN, 32: LOW}), ((30, 31), {25: SIDE, 31: LOW}),
@@ -30,6 +30,9 @@ CLIMBS = [((8, 9), {12: TOP, 23: SMALL}), ((13, 14), {17: YARD, 20: UPPER}), ((2
 HOUSES = [((10, 8, 17, 16), TOP), ((17, 9, 21, 16), TOP), ((22, 11, 27, 19), UPPER), ((30, 17, 35, 23), SIDE)]
 STAIRS = ((13, 16), (18, 16))
 SIGN = (25, 33)
+# the road out of the village climbs on to the stairs of the quarry: its squares past the edge of the map, the drawing for each, quarter turns
+ROAD, BEND = 28, quarry.AT[0] + quarry.STAIRS             # its row; the column where it turns south
+ONWARD = {(x, ROAD): (38 + x % 4, ROAD, 0) for x in range(42, BEND)} | {(BEND, ROAD): (37, ROAD, 2), (BEND, ROAD + 1): (39, ROAD, 1)}
 CAVES = {(17, 6): TOP, (18, 19): UPPER, (13, 26): MAIN, (17, 26): MAIN, (25, 25): MAIN, (13, 31): LOW, (32, 30): LOW, (6, 21): SMALL}
 MASONRY = (0x303, 0x304)
 HOLLOW, LINTEL = 2.6, 2.0
@@ -98,6 +101,9 @@ class Hills:
                     pin(x, y, np.interp(y, list(rows), list(rows.values())))
         for x, y, high in quarry.edge():
             pin(x, y, high)
+        for x in range(37, BEND + 2):
+            for y in (ROAD, ROAD + 1):
+                pin(x, y, np.interp(x, (38, BEND), (MAIN, quarry.TOP)))
         self.flat = {}
         for (x, y), high in CAVES.items():
             for u in (x, x + 1):
@@ -204,6 +210,8 @@ class Hills:
     def art(self, x, y):
         """The picture of a square of ground: left and top edge."""
         p = self.pad
+        if (x, y) in ONWARD:
+            return ONWARD[x, y][:2]
         if self.woods[y + p, x + p]:
             return FOREST
         if self.wild[y + p, x + p]:
@@ -241,7 +249,8 @@ class Hills:
             elif plain:
                 u, v = ROCK[0] + X % 2, ROCK[1] + Y % 2
             stone = plain and (X, Y) not in CAVES or self.wild[y, x] or 0 <= Y < blocked.shape[0] and 0 <= X < blocked.shape[1] and blocked[Y, X] and (X, Y) not in self.flat and (X, Y) != SIGN
-            stone &= not self.woods[y, x]
+            stone &= not self.woods[y, x] and (X, Y) not in ONWARD
+            turn = ONWARD.get((X, Y), (0, 0, 0))[2]
             u += 0 if stone else w
             level = (X, Y) in self.flat
             down, over = max(abs(c[1] - c[0]), abs(c[2] - c[3])), max(abs(c[3] - c[0]), abs(c[2] - c[1]))
@@ -258,7 +267,7 @@ class Hills:
                     else:
                         if j and stone and (X, Y) in sandy:   # the edge of a ledge is drawn once, not over and over down the cliff
                             u, v = ROCK[0] + X % 2, ROCK[1] + (Y + j) % 2
-                        T.append([(u + e + a * (1 - 2 * e), v + e + b * (1 - 2 * e)) for a, b in ((0, 0), (0, 1), (1, 1), (1, 0))])
+                        T.append([(u + e + a * (1 - 2 * e), v + e + b * (1 - 2 * e)) for a, b in np.roll(((0, 0), (0, 1), (1, 1), (1, 0)), turn, 0)])
                     N.append([(0, 1, 0) if level else quad(s, a, b) for a, b in at])
                     if brink:                             # folded along that line
                         for q in (P, T, N):

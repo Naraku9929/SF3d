@@ -58,7 +58,6 @@ BURIED = {4: (1, 2), 41: (1,), 28: (1,), 7: (1, 3, 4, 5, 6, 7, 8, 9), 13: (2, 3)
 # corners of a map left black, and the block to lay there instead
 PATCH = {14: [(38, 39, 51, 45, 0x8036)],                    # a lake with straight sides where the map has nothing
          37: [(0, 20, 4, 21, 0x8294)],                      # the fringe of a wall top, on a row of its own
-         28: [(0, 5, 3, 6, 0x34)],                       # grass from the road of the village to the first ledge (see quarry.py)
          36: [(22, 47, 33, 49, 0x0315), (19, 49, 33, 55, 0x0315), (19, 55, 33, 65, 0x0002)]}
 DARK = (11, 15, 16, 17, 26, 27, 34, 37, 38, 39, 42, 43)     # caves and halls: no sky round them
 INSIDE = {0: (1, 2, 3, 4, 5), 7: (1, 2, 3, 4, 5, 6, 7, 8, 9), 14: (1, 2, 3, 4)}         # rooms of the tower: the top is not shown while Max is in one of them
