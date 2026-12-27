@@ -401,7 +401,8 @@ class Levels:
             y += 1
         if (x, y) in self.spec.doors:
             y += .49
-        return float(self.under(np.float64(x + .5), np.float64(y + .5)))
+        high = float(self.under(np.float64(x + .5), np.float64(y + .5)))
+        return 0.0 if high <= -3 else high                # who flies over nothing keeps to the height of the platforms
 
     def clear(self, place, town):
         sea = (place.kind == WATERY).tobytes()            # a lake may run dry

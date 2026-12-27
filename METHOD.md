@@ -104,6 +104,9 @@ Then there is
   A short table per map says how high each level lies; which squares belong to it is found by walking from one of them as far as one gets without the stairs.
   Everything is built as if the ground were flat and then lifted by the ground below it, while rock hangs like a net from one level to the next.
   `mounds.py` does stepped altars, `fences.py` wooden fences, `burrow.py` the cave under the mountain battle, `engine.py` the engine of the caravans, on the same lines and heights as the wagons, and `camp.py` the tents, which open while Max is in one, and the caravans on their wheels.
+* `niche.py` puts the wall behind the priest in three churches, with the holy sign on it. The game draws that sign on a square that looks like a wall top or like water.
+* `stakes.py` does the palisade of the harbour town with its gate, and the boards and logs beside it. The gate is only there while the map in memory has it.
+* a battlefield can begin in the middle of a map, so the game's square of a unit is counted from that corner. Heights are looked up with the corner added, or people stand in the air.
 
 Every mesh is a plain list of triangles with position, normal and place in the texture. All pictures come from the running game, which is why
 fades, flashes and palette changes show in 3D too.

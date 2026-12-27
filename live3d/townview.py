@@ -30,6 +30,8 @@ import laboratory
 import lids
 import levels
 import mounds
+import shrine
+import stakes
 import story
 import pools
 import propellers
@@ -37,7 +39,7 @@ import terraces
 import rounds
 import sanctum
 import ship
-import shrine
+import niche
 import statues
 import stairs
 import storeys
@@ -158,6 +160,7 @@ ALONE = (12,)                                            # maps with the land ro
 PORTALS = {12: (11, 9)}                            # an open doorway with a frame, and its door folded back: column, the wall above it
 # fires: the wall top above the hearth, and the flames as drawn: left, top, right, bottom
 FIRES = {12: [(3, 10.58, 4.52, 11.46, 5.0)]}
+INROOM = {29: 0x19, 33: 0x19}                             # grey stone, where a stack of firewood or a shaded piece is as common
 CAP = {17: 11}                                           # the colour of the wall tops, where it is not the usual grey
 CAPS = {37: ids("2b2 2b3 2c1 30c 30d 30e 30f 310 311 312 315 318 319 31a 31b 31c 31d 31e 324 325 326 327 328 32a 32c 32d 32e 32f 330 332 333 334 335 336 337 338 339 33a")}  # wall tops of patterned stone
 PART = {37: ids("31b 31c 31d 339 33a 32f 32a")}               # only their upper part is the top
@@ -251,7 +254,7 @@ STANDING = {
     32: (ids("29b 365"), ids("2")),                          # palms
     40: (ids("2be"), ids("10 11 9 b")),
     26: (ids("2d8 304 2f2 2ea 2b7"), ids("4 2eb 303 2b9")),
-    29: (ids("394 39e 39f 3a0"), ids("3")),
+    29: (ids("394 39e 39f 3a0 2d3 2d4 330 2ac"), ids("3")),
     15: (ids("2bb 2ba 2ce 2de 2e2 2e1 2cd 2cc 2c1 2f1 2fc 2d5 2ac 2c3 2ab 2af"), ids("3e 26f 2b5")),
 }
 
@@ -370,6 +373,7 @@ class Place:
             breach.mark(self.number, self.counter, self.refloor)
             fences.mark(self.number, self.site, self.counter, self.refloor)
             camp.mark(self.site, self.counter, self.refloor)
+            stakes.mark(self.number, self.counter, self.refloor)
             engine.mark(self.site, self.counter, self.refloor)
             story.mark(self.site, self.counter, self.refloor)
             if self.number == abbey.NUMBER:
@@ -477,6 +481,7 @@ class Place:
             self.seats.update(harbour.seats())
         if self.number in SHIPS:
             self.seats.update(stern.seats(*ship.SHIFT[self.number]))
+        niche.mark(self.number, self.grey, kind, WALL, LOW)
         self.base_kind = self.first_kind = kind
         self.doors = ((town.a & 0x0C00) != 0) & (kind == WALL)  # shut now; see set_state
         ix, iy = np.clip(np.arange(self.W) - PAD, 0, self.w - 1), np.clip(np.arange(self.H) - PAD, 0, self.h - 1)
@@ -1301,7 +1306,7 @@ class Place:
             in_ = 0x1E if self.number == 32 else most(open_ & room, out)  # Waral's sandy yards are walled in like rooms
             wall = most(front & ~above, most(front, out))
             wall = PLASTER.get(self.number, plain(front & ~above, wall))
-            self.usual = out, in_, wall, wall if self.number == 37 else most(front & np.roll(room, -1, 0) & ~np.roll(room, 1, 0), most(front & above, wall))
+            self.usual = out, in_, wall, wall if self.number == 37 else INROOM[self.number] if self.number in INROOM else most(front & np.roll(room, -1, 0) & ~np.roll(room, 1, 0), most(front & above, wall))
 
     def _floors(self, town, left, right, tiles):
         """Lays plain ground under everything that stands up, carried on from the nearest open ground."""
@@ -1365,6 +1370,8 @@ class Place:
         camp.grass(self.site, pick)
         engine.grass(self.site, pick)
         story.grass(self.site, pick)
+        if not self.room:
+            stakes.grass(self.number, pick, self.refloor)
         pick[pick < 0] = np.where(inside[pick < 0], IN, OUT)
         art = {int(k): block(int(k)) for k in np.unique(pick[need])}
         for y, x in np.argwhere(need):
@@ -1686,6 +1693,8 @@ class Place:
             parts += propellers.build(self, PAD) + propellers.engine(self, PAD)
         parts += mounds.build(self, PAD)
         parts += story.doors(self, PAD, town)
+        parts += stakes.build(self, PAD, town)
+        parts += niche.build(self, PAD)
         if self.site == -story.SEA and not self.room:
             parts += story.build(self, PAD, self.words_picture(town))
         self.solid = np.concatenate(parts)

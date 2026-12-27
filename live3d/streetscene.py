@@ -71,6 +71,9 @@ class StreetScene(TownScene):
         Scene._hud(self, bt, tiles, now)
         self.bt = bt
 
+    def stand(self, x, y):
+        return self.world.stand(x + self.field[2], y + self.field[3])       # a battlefield can begin in the middle of the map
+
     def rest(self):
         return Scene.rest(self) + (0, 0.3, 0)
 
